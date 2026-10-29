@@ -1,0 +1,19 @@
+"use client";
+
+import { ThemeProvider } from "next-themes";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { PrototypeProvider } from "@/lib/store";
+
+export function Providers({ children }: { children: React.ReactNode }) {
+  return (
+    <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
+      <PrototypeProvider>
+        <TooltipProvider delayDuration={300}>
+          {children}
+          <Toaster position="bottom-right" closeButton />
+        </TooltipProvider>
+      </PrototypeProvider>
+    </ThemeProvider>
+  );
+}
