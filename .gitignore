@@ -52,6 +52,7 @@ htmlcov/
 uploads/
 test_docs/
 *.pdf
+!frontend/public/*.pdf
 
 # Editor & OS files
 .DS_Store
