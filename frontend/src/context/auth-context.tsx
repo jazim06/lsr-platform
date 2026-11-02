@@ -160,7 +160,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const isRateLimit = error.message?.toLowerCase().includes("rate limit") || (error as any).status === 429;
         if (isRateLimit) {
           try {
-            const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+            const apiBase =
+              process.env.NEXT_PUBLIC_API_BASE_URL ||
+              (typeof window !== "undefined" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1"
+                ? "https://lsr-api.onrender.com"
+                : "http://localhost:8000");
             const devRes = await fetch(`${apiBase}/api/v1/auth/register`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },

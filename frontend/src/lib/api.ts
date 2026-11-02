@@ -16,8 +16,16 @@ import {
 } from "@/types";
 import { getSupabaseAccessToken } from "@/lib/supabase";
 
+const isProductionClient =
+  typeof window !== "undefined" &&
+  window.location.hostname !== "localhost" &&
+  window.location.hostname !== "127.0.0.1";
+
 export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  (isProductionClient || process.env.NODE_ENV === "production"
+    ? "https://lsr-api.onrender.com"
+    : "http://localhost:8000");
 
 /**
  * Normalizes document content URLs, strictly preventing double-prefixing.
@@ -84,7 +92,7 @@ async function getAuthHeaders(includeContentType = true): Promise<Record<string,
 export async function checkBackendHealth(): Promise<HealthCheckResult> {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
 
     const res = await fetch(`${API_BASE_URL}/health`, {
       method: "GET",
