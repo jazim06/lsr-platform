@@ -47,16 +47,27 @@ class Settings(BaseSettings):
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:
+        raw_list: List[str] = []
         if isinstance(v, str):
             if v.startswith("[") and v.endswith("]"):
                 try:
-                    return json.loads(v)
+                    parsed = json.loads(v)
+                    raw_list = parsed if isinstance(parsed, list) else [v]
                 except Exception:
-                    pass
-            return [origin.strip() for origin in v.split(",") if origin.strip()]
+                    raw_list = [v]
+            else:
+                raw_list = [origin.strip() for origin in v.split(",") if origin.strip()]
         elif isinstance(v, list):
-            return v
-        return ["http://localhost:3000", "http://127.0.0.1:3000"]
+            raw_list = [str(x) for x in v]
+        else:
+            raw_list = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+        normalized = set()
+        for origin in raw_list:
+            clean = origin.strip().rstrip("/")
+            if clean:
+                normalized.add(clean)
+        return list(normalized) if normalized else ["http://localhost:3000", "http://127.0.0.1:3000"]
 
 
 settings = Settings()
