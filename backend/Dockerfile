@@ -17,10 +17,12 @@ FROM python:3.12-slim AS runner
 
 WORKDIR /app
 
-# Install runtime dependencies for psycopg2 and PyMuPDF
+# Install runtime dependencies for psycopg2, PyMuPDF, and RapidOCR/OpenCV
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
     curl \
+    libgl1 \
+    libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 # Create unprivileged application user
@@ -30,6 +32,8 @@ RUN useradd -m -u 1001 appuser
 COPY --from=builder /root/.local /home/appuser/.local
 ENV PATH=/home/appuser/.local/bin:$PATH
 ENV PYTHONPATH=/app
+ENV PYTHONUNBUFFERED=1
+ENV MALLOC_ARENA_MAX=2
 
 # Create storage directory for local documents fallback
 RUN mkdir -p /app/storage/cases && chown -R appuser:appuser /app
@@ -41,6 +45,6 @@ USER appuser
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD curl -f http://localhost:8000/api/v1/health || exit 1
+    CMD curl -f http://localhost:${PORT:-8000}/health || exit 1
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4", "--proxy-headers", "--forwarded-allow-ips=*"]
+CMD sh -c "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WEB_CONCURRENCY:-1} --proxy-headers --forwarded-allow-ips=*"

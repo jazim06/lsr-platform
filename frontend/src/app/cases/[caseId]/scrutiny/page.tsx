@@ -85,6 +85,19 @@ function CaseScrutinyContent() {
   const selectedFinding =
     findings.find((f) => f.id === selectedFindingId) || findings[0];
 
+  // Synchronize selected finding when findings change
+  useEffect(() => {
+    if (findings.length > 0) {
+      const exists = findings.some((f) => f.id === selectedFindingId);
+      if (!exists || !selectedFindingId) {
+        setSelectedFindingId(findings[0].id);
+        setActiveViewerPage(findings[0].pageNumber || 1);
+      }
+    } else {
+      setSelectedFindingId("");
+    }
+  }, [findings, selectedFindingId]);
+
   const filteredFindings = findings.filter((f) => {
     const matchSev = severityFilter === "all" || f.severity === severityFilter;
     const matchDec = decisionFilter === "all" || f.lawyerDecision === decisionFilter;

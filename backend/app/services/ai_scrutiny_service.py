@@ -334,7 +334,11 @@ Respond in valid JSON format with a list of 'findings'.
         # -------------------------------------------------------------
         # Rule 1: Form 15 Encumbrance Certificate Verification
         # -------------------------------------------------------------
-        has_ec = any("encumbrance" in d["file_name"].lower() or "ec" in d["doc_type"].lower() for d in documents_with_pages)
+        def is_ec_doc(d: Dict[str, Any]) -> bool:
+            target = f"{d.get('file_name', '')} {d.get('doc_type', '')}".lower()
+            return "encumbrance" in target or bool(re.search(r"\b(ec|form[-_ ]?15|form[-_ ]?16)\b", target))
+
+        has_ec = any(is_ec_doc(d) for d in documents_with_pages)
         if not has_ec:
             findings.append({
                 "title": "Missing Mandatory Form 15 Encumbrance Certificate",
@@ -352,7 +356,7 @@ Respond in valid JSON format with a list of 'findings'.
                 "is_ai_generated": True,
             })
         else:
-            ec_doc = next((d for d in documents_with_pages if "encumbrance" in d["file_name"].lower() or "ec" in d["doc_type"].lower()), primary_doc)
+            ec_doc = next((d for d in documents_with_pages if is_ec_doc(d)), primary_doc)
             findings.append({
                 "title": "30-Year Encumbrance Continuous Search Verification",
                 "category": "Encumbrance / Charge",
