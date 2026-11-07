@@ -110,6 +110,8 @@ def test_accurate_page_reference_grounding():
         with patch.object(settings, "GEMINI_API_KEY", "test-key"):
             findings = AiScrutinyService.analyze_case_documents(case_data, docs)
 
+            # P1-12: code checks run alongside the AI; count the AI's findings here.
+            findings = [f for f in findings if f["detection_source"] == "gemini"]
             assert len(findings) == 1
             # Must ground to Page 3 where the text actually exists!
             assert findings[0]["page_number"] == 3

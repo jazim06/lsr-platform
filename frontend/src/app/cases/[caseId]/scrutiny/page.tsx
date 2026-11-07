@@ -550,10 +550,8 @@ function CaseScrutinyContent() {
                         )}
                         <div className="text-[10px] text-[#66758A] flex items-center justify-between pt-1 font-sans">
                           <span className="text-[#2457C5] font-semibold">{sourceLabel(finding)}</span>
-                          {/* Only the AI produces a probability; rule checks and advocate notes have none (P0-04). */}
-                          {finding.detectionSource === "gemini" && (
-                            <span>AI confidence: {Math.round(finding.aiConfidence * 100)}%</span>
-                          )}
+                          {/* No confidence is shown: an AI model's self-reported score is not measured (ADR-0004). */}
+                          {finding.detectionSource === "gemini" && <span>Draft · check against the page</span>}
                         </div>
                       </div>
 

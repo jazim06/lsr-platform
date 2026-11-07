@@ -12,6 +12,10 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - Tamil + English OCR (Tesseract, built into PyMuPDF) for scanned pages, and optional Gemini OCR (`OCR_CLOUD_ENGINE=gemini`, off by default) with Tesseract kept as the cross-check. Scans are read in the background (`Extracting Text`); the API reports `readMethod` per document and `ocrEngine` per page. `python -m app.tools.fetch_tessdata` installs the models. (P1-04)
 
 ### Fixed
+- Blank intake fields stay blank: no invented boundaries ("Road", "Adjacent Property"), branch or loan values, and the LSR prints "Not entered". Cases are created on the server only. Case numbers use the current year. (P1-13, R-45, R-46)
+- A `SUPABASE_SERVICE_ROLE_KEY` that is really the anon key, or belongs to another project, is reported at startup, in `/health/details` and in upload errors; production refuses to start. (P1-13, R-44)
+- The EC and missing-document code checks now run on every scrutiny, next to the AI's findings, not only when the AI fails. (P1-12, R-42)
+- Gemini gets a strict output schema: findings have real titles, and category and severity limited to the allowed values. No invented AI confidence (was 0.95), and AI confidence is no longer displayed. (P1-12, R-43)
 - The documents page no longer invents document records (random registration numbers, page counts, "Review Ready") when an upload fails; it shows each document's real reading status. (P1-04, R-40)
 - Garbled Tamil text layers are OCR'd instead of kept; good Tamil text layers are no longer destroyed by OCR. (P1-04, R-02)
 - AI scrutiny never ran: the Gemini timeout was 15 ms (google-genai uses milliseconds). It now uses a real timeout, retries on 503/429, falls back to `GEMINI_FALLBACK_MODELS`, and keeps a total time budget. Findings record the model used. (P1-11, R-38)

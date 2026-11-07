@@ -125,7 +125,7 @@ def run_ai_scrutiny(
             description=gf["description"],
             page_number=gf.get("page_number", 1),
             evidence_snippet=gf.get("evidence_snippet"),
-            ai_confidence=gf.get("ai_confidence", 0.95),
+            ai_confidence=gf.get("ai_confidence", 0.0),
             lawyer_decision=gf.get("lawyer_decision", "pending"),
             lawyer_notes=gf.get("lawyer_notes", ""),
             suggested_query_text=gf.get("suggested_query_text"),

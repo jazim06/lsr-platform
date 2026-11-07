@@ -32,7 +32,9 @@ RULES FOR CITATION & ACCURACY:
    - Other Observation
 6. Severity: 'critical' for title breaks or boundary conflicts; 'warning' for missing supplementary papers; 'info' for standard observations.
 7. Provide a suggested_query_text (formal requisition for the bank manager) for every critical or warning finding.
-8. Return strictly valid JSON adhering to the schema: {"findings": [...]}.
+8. Return JSON matching the response schema: {"findings": [{"title", "category", "severity", "description",
+   "source_doc_name", "page_number", "evidence_snippet", "suggested_query_text"}]}. "title" is a short heading.
+   Use an empty evidence_snippet when the finding is about something missing from the documents.
 """
 
 VALID_CATEGORIES = {
@@ -49,6 +51,31 @@ VALID_CATEGORIES = {
 FALLBACK_CATEGORY = "Other Observation"
 
 VALID_SEVERITIES = {"critical", "warning", "info"}
+
+
+def gemini_findings_schema():
+    """
+    Structured-output schema for Gemini (P1-12). Without it the model chose its own field
+    names ("issue" instead of "title"), so findings arrived as "Discrepancy #1". No confidence
+    field: a model's self-reported confidence is not measured and is not shown (ADR-0004).
+    """
+    from typing import Literal
+    from pydantic import BaseModel
+
+    class GeminiFinding(BaseModel):
+        title: str
+        category: Literal[tuple(sorted(VALID_CATEGORIES))]  # type: ignore[valid-type]
+        severity: Literal["critical", "warning", "info"]
+        description: str
+        source_doc_name: str
+        page_number: int
+        evidence_snippet: str
+        suggested_query_text: str
+
+    class GeminiFindings(BaseModel):
+        findings: List[GeminiFinding]
+
+    return GeminiFindings
 
 # ---------------------------------------------------------------- Gemini call policy (P1-11)
 # Seconds between retries of the same model on a transient error (503 overloaded, 429 rate limit).
@@ -214,6 +241,13 @@ class AiScrutinyService:
 
         full_context = "\n".join(deeds_corpus)
 
+        # Deterministic code checks run on every scrutiny, also when the AI answers (P1-12, R-42):
+        # whether an EC was furnished and which period it covers are computed, not guessed.
+        code_findings = AiScrutinyService._code_checks(documents_with_pages)
+        for f in code_findings:
+            f["detection_source"] = "rule_engine"
+            f["ai_confidence"] = 1.0
+
         # Check if real Gemini API key is configured
         api_key = settings.GEMINI_API_KEY.strip() if settings.GEMINI_API_KEY else ""
         chosen_model = model_name or settings.GEMINI_MODEL or "gemini-3.8-flash"
@@ -230,7 +264,9 @@ class AiScrutinyService:
                     logger.info(f"[AiScrutinyService] Generated {len(findings)} findings via Gemini ({findings[0].get('ai_model', chosen_model)}).")
                     for f in findings:
                         f["detection_source"] = "gemini"
-                    return findings
+                    # Both are shown, labelled by source; an AI finding that overlaps a code check
+                    # is not removed automatically, because it may raise a different issue.
+                    return findings + code_findings
                 else:
                     logger.info(f"[AiScrutinyService] Gemini ({chosen_model}) returned no findings. Falling back to rule engine.")
             except Exception as e:
@@ -284,6 +320,7 @@ Respond in valid JSON format with a list of 'findings'.
         gen_config = types.GenerateContentConfig(
             system_instruction=SYSTEM_LEGAL_PROMPT,
             response_mime_type="application/json",
+            response_schema=gemini_findings_schema(),
             temperature=0.1,
         )
         if hasattr(types, "ThinkingConfig"):
@@ -358,11 +395,12 @@ Respond in valid JSON format with a list of 'findings'.
             raw_sev = (f.get("severity") or "warning").lower()
             sev = raw_sev if raw_sev in VALID_SEVERITIES else "warning"
 
-            raw_conf = f.get("ai_confidence", 0.95)
+            # Never invent a confidence (the old default was 0.95). A model's self-reported value
+            # is stored if it sends one, but it is not measured and is not shown (ADR-0004).
             try:
-                conf = min(1.0, max(0.0, float(raw_conf)))
-            except Exception:
-                conf = 0.95
+                conf = min(1.0, max(0.0, float(f.get("ai_confidence"))))
+            except (TypeError, ValueError):
+                conf = 0.0
 
             # Clamp page number to valid positive integer
             try:
@@ -371,7 +409,8 @@ Respond in valid JSON format with a list of 'findings'.
                 page_num = 1
 
             raw_finding = {
-                "title": f.get("title", f"Discrepancy #{idx+1}"),
+                "title": (f.get("title") or f.get("issue") or (f.get("description") or "")[:80].strip()
+                          or "Untitled AI flag"),
                 "category": cat,
                 "severity": sev,
                 "description": f.get("description", ""),
@@ -485,18 +524,13 @@ Respond in valid JSON format with a list of 'findings'.
         return finding
 
     @staticmethod
-    def _execute_rule_engine(
-        case_data: Dict[str, Any],
-        documents_with_pages: List[Dict[str, Any]],
-    ) -> List[Dict[str, Any]]:
+    def _code_checks(documents_with_pages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """
-        Deterministic, grounded legal scrutiny rule engine.
-        Guarantees:
-        1. Accurate Form 15 Encumbrance Certificate verification.
-        2. 30-year chain continuity deficit reporting without fabricating fake quotes.
-        3. Authentic boundary verification strictly grounded in actual deed text (NO fabricated agricultural survey demarcations).
+        Deterministic checks computed from the document list and text (P1-12). They run on every
+        scrutiny, also when the AI answers: no documents, no EC furnished, EC search period
+        (period read, short coverage, gaps, period unreadable).
         """
-        findings = []
+        findings: List[Dict[str, Any]] = []
 
         if not documents_with_pages:
             findings.append({
@@ -516,9 +550,6 @@ Respond in valid JSON format with a list of 'findings'.
             })
             return findings
 
-        primary_doc = documents_with_pages[0]
-        primary_pages = primary_doc.get("pages", [])
-
         # -------------------------------------------------------------
         # Rule 1: Form 15 Encumbrance Certificate Verification
         # -------------------------------------------------------------
@@ -533,8 +564,9 @@ Respond in valid JSON format with a list of 'findings'.
                 "category": "Missing Mandatory Document",
                 "severity": "critical",
                 "description": f"No Encumbrance Certificate is among the uploaded documents. Bank title scrutiny normally requires an EC from the jurisdictional Sub-Registrar Office covering {REQUIRED_EC_YEARS} years, to check for registered charges or mortgages.",
-                "source_doc_id": primary_doc["id"],
-                "source_doc_name": primary_doc["file_name"],
+                # About the file as a whole, so not pinned to an unrelated document (R-05).
+                "source_doc_id": None,
+                "source_doc_name": "Not linked to a document",
                 "page_number": 1,
                 "evidence_snippet": "No Encumbrance Certificate among the uploaded documents.",
                 "ai_confidence": 0.99,
@@ -545,6 +577,28 @@ Respond in valid JSON format with a list of 'findings'.
             })
         else:
             findings.extend(AiScrutinyService._ec_period_findings(ec_docs))
+
+        return findings
+
+    @staticmethod
+    def _execute_rule_engine(
+        case_data: Dict[str, Any],
+        documents_with_pages: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        """
+        Deterministic, grounded legal scrutiny rule engine.
+        Guarantees:
+        1. Accurate Form 15 Encumbrance Certificate verification.
+        2. 30-year chain continuity deficit reporting without fabricating fake quotes.
+        3. Authentic boundary verification strictly grounded in actual deed text (NO fabricated agricultural survey demarcations).
+        """
+        # Rule 1 (no documents, missing EC, EC period) is shared with the AI path (P1-12).
+        findings = AiScrutinyService._code_checks(documents_with_pages)
+        if not documents_with_pages:
+            return findings
+
+        primary_doc = documents_with_pages[0]
+        primary_pages = primary_doc.get("pages", [])
 
         # -------------------------------------------------------------
         # Rule 2: 30-Year Chain Continuity Deficit Check

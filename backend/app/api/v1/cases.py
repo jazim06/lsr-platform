@@ -187,7 +187,7 @@ def create_case(
     db: Session = Depends(get_db),
     user: AuthenticatedUser = Depends(get_current_user_stub),
 ):
-    case_num = payload.caseNumber.strip() if payload.caseNumber else f"LSR-2026-{uuid.uuid4().hex[:4].upper()}"
+    case_num = (payload.caseNumber or "").strip() or f"LSR-{datetime.now(timezone.utc).year}-{uuid.uuid4().hex[:6].upper()}"
 
     # Prevent unique constraint crash
     existing_case = db.query(CaseModel).filter(CaseModel.case_number == case_num).first()

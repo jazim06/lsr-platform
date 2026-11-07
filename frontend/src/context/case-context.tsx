@@ -74,7 +74,7 @@ interface CaseContextType {
   checkBackendConnection: () => Promise<void>;
   loadCaseDetails: (caseId: string) => Promise<void>;
   getCaseById: (caseId: string) => Case | undefined;
-  addCase: (newCase: Omit<Case, "id" | "createdAt" | "updatedAt" | "documentCount" | "openQueriesCount" | "findingsCount">) => Promise<string>;
+  addCase: (newCase: Omit<Case, "id" | "caseNumber" | "createdAt" | "updatedAt" | "documentCount" | "openQueriesCount" | "findingsCount"> & { caseNumber?: string }) => Promise<string>;
   deleteCase: (caseId: string) => Promise<void>;
   updateCaseStatus: (caseId: string, status: CaseStatus) => Promise<void>;
   getDocumentsByCaseId: (caseId: string) => CaseDocument[];
@@ -355,40 +355,23 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
   }, [backendOnline, cases]);
 
   const addCase = async (
-    newCaseData: Omit<Case, "id" | "createdAt" | "updatedAt" | "documentCount" | "openQueriesCount" | "findingsCount">
+    newCaseData: Omit<Case, "id" | "caseNumber" | "createdAt" | "updatedAt" | "documentCount" | "openQueriesCount" | "findingsCount"> & { caseNumber?: string }
   ): Promise<string> => {
-    const nextNum = cases.length + 1;
-    const fallbackNum = `LSR-2026-${String(nextNum).padStart(3, "0")}`;
-    const now = new Date().toISOString();
-
-    if (backendOnline) {
-      const res = await createCaseOnBackend({ ...newCaseData, caseNumber: newCaseData.caseNumber || fallbackNum });
-      if (res.success && res.data) {
-        const serverCase = res.data;
-        const updated = [serverCase, ...cases.filter((c) => c.id !== serverCase.id)];
-        setCases(updated);
-        saveState("lsr_cases", updated);
-        addToast("Case Created", `New scrutiny matter ${serverCase.caseNumber} initialized on Supabase.`, "success");
-        return serverCase.id;
-      }
+    // The server creates and numbers the case. Nothing is created in the browser alone (R-45):
+    // a local-only case looked real, but every upload to it would fail.
+    if (!backendOnline) {
+      throw new Error("The server is not reachable. The case was not created.");
     }
-
-    const createdCase: Case = {
-      ...newCaseData,
-      id: fallbackNum,
-      caseNumber: newCaseData.caseNumber || fallbackNum,
-      createdAt: now,
-      updatedAt: now,
-      documentCount: 0,
-      openQueriesCount: 0,
-      findingsCount: { critical: 0, warning: 0, info: 0 },
-    };
-
-    const updated = [createdCase, ...cases];
+    const res = await createCaseOnBackend(newCaseData);
+    if (!res.success || !res.data) {
+      throw new Error(res.error || "The server refused to create the case.");
+    }
+    const serverCase = res.data;
+    const updated = [serverCase, ...cases.filter((c) => c.id !== serverCase.id)];
     setCases(updated);
     saveState("lsr_cases", updated);
-    addToast("Case Created", `New scrutiny matter ${fallbackNum} initialized.`, "success");
-    return fallbackNum;
+    addToast("Case Created", `Case ${serverCase.caseNumber} created.`, "success");
+    return serverCase.id;
   };
 
   const deleteCase = async (caseId: string) => {
@@ -528,7 +511,11 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
             "warning"
           );
         } else {
-          addToast("Scrutiny Complete", `${fromAi} AI flag(s) to review. Every flag is a draft until you accept it.`, "success");
+          addToast(
+            "Scrutiny Complete",
+            `${fromAi} AI flag(s) and ${fromRules} rule check(s) to review. Every flag is a draft until you accept it.`,
+            "success"
+          );
         }
         return;
       } else if (res.error) {
