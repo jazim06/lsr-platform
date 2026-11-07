@@ -8,6 +8,7 @@ import { useCases } from "@/context/case-context";
 import { DocumentType, CaseDocument } from "@/types";
 import { uploadDocumentToBackend, fetchAuthenticatedBlobUrl } from "@/lib/api";
 import { WorkflowStepper } from "@/components/workflow-stepper";
+import { DOCUMENT_TYPES, DOCUMENT_GROUP_LABEL, DocumentGroup, documentTypeLabel } from "@/lib/document-types";
 import {
   IconFileText,
   IconUploadCloud,
@@ -131,18 +132,10 @@ function CaseDocumentsContent() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const documentTypeOptions: DocumentType[] = [
-    "Sale Deed / Title Deed",
-    "Mother Deed / Prior Deed",
-    "Encumbrance Certificate (EC)",
-    "Khata Certificate / Patta",
-    "Khata Extract / RTC",
-    "Property Tax Receipt",
-    "Building Plan Approval",
-    "Possession Certificate",
-    "Identity Proof (Aadhaar/PAN)",
-    "Other Ancillary Document",
-  ];
+  // Tamil Nadu document types, grouped (P1-06).
+  const documentTypeGroups = (Object.keys(DOCUMENT_GROUP_LABEL) as DocumentGroup[])
+    .map((group) => ({ group, types: DOCUMENT_TYPES.filter((t) => t.group === group) }))
+    .filter((g) => g.types.length > 0);
 
   // Files go to the server only. Nothing is shown as uploaded unless the server stored it
   // (R-40: the page used to invent a registration number, page count and "Review Ready" status).
@@ -293,11 +286,11 @@ function CaseDocumentsContent() {
             <div className="flex items-center gap-2">
               <IconShield className="w-4 h-4 text-[#2457C5]" />
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#16325C]">
-                Standard 30-Year Title Search Checklist (India)
+                Typical Title Documents — Tamil Nadu
               </h3>
             </div>
             <span className="text-[11px] text-[#66758A]">
-              Upload at least the Sale Deed &amp; 1 Prior Link Deed
+              Typical documents · each bank&apos;s own list may differ
             </span>
           </div>
 
@@ -310,30 +303,30 @@ function CaseDocumentsContent() {
             </div>
 
             <div className="p-3 rounded-xl bg-[#F7F9FC] border border-[#E3E9F2] space-y-1">
-              <span className="font-bold text-[#172B4D] block text-[11px]">2. Prior Mother Deeds</span>
+              <span className="font-bold text-[#172B4D] block text-[11px]">2. Prior / Link Deeds</span>
               <p className="text-[10px] text-[#66758A] leading-relaxed">
-                Earlier partition deeds, sale deeds, or grant orders establishing 30-year flow.
+                Earlier sale, settlement or partition deeds, wills and legal-heir certificates for the title flow.
               </p>
             </div>
 
             <div className="p-3 rounded-xl bg-[#F7F9FC] border border-[#E3E9F2] space-y-1">
               <span className="font-bold text-[#172B4D] block text-[11px]">3. Encumbrance Cert (EC)</span>
               <p className="text-[10px] text-[#66758A] leading-relaxed">
-                Kaveri / SRO Form 15 verifying Nil encumbrance or registered charges.
+                EC (Form 15 / 16) from TNREGINET or the Sub-Registrar Office, listing registered transactions.
               </p>
             </div>
 
             <div className="p-3 rounded-xl bg-[#F7F9FC] border border-[#E3E9F2] space-y-1">
-              <span className="font-bold text-[#172B4D] block text-[11px]">4. Revenue &amp; Khata</span>
+              <span className="font-bold text-[#172B4D] block text-[11px]">4. Revenue Records</span>
               <p className="text-[10px] text-[#66758A] leading-relaxed">
-                BBMP A-Khata, RTC, Patta certificate, and latest tax paid receipt.
+                Patta / Chitta, A-Register, Adangal, FMB sketch (TSLR in towns) and the latest property tax receipt.
               </p>
             </div>
 
             <div className="p-3 rounded-xl bg-[#F7F9FC] border border-[#E3E9F2] space-y-1">
               <span className="font-bold text-[#172B4D] block text-[11px]">5. Sanctioned Plan</span>
               <p className="text-[10px] text-[#66758A] leading-relaxed">
-                Approved layout / building plan from BDA, BMRDA, or municipal body.
+                DTCP / CMDA layout approval, building plan approval and completion certificate where applicable.
               </p>
             </div>
           </div>
@@ -360,10 +353,14 @@ function CaseDocumentsContent() {
                 onChange={(e) => setSelectedDocType(e.target.value as DocumentType)}
                 className="py-1.5 px-3 rounded-xl border border-[#E3E9F2] bg-white text-xs font-bold text-[#172B4D] focus:outline-none focus:ring-2 focus:ring-[#2457C5]"
               >
-                {documentTypeOptions.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
+                {documentTypeGroups.map(({ group, types }) => (
+                  <optgroup key={group} label={DOCUMENT_GROUP_LABEL[group]}>
+                    {types.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.value} · {t.tamil}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </div>
@@ -487,7 +484,7 @@ function CaseDocumentsContent() {
 
                         <td className="py-3.5 px-4">
                           <span className="inline-block px-2.5 py-0.5 rounded-lg bg-[#F7F9FC] border border-[#E3E9F2] text-[#172B4D] text-[11px] font-semibold">
-                            {doc.docType}
+                            {documentTypeLabel(doc.docType)}
                           </span>
                         </td>
 
@@ -541,7 +538,7 @@ function CaseDocumentsContent() {
                             {doc.fileName}
                           </span>
                           <span className="text-[10px] text-[#66758A]">
-                            {doc.docType} &bull; {doc.docDate}
+                            {documentTypeLabel(doc.docType)} &bull; {doc.docDate}
                           </span>
                         </div>
                       </div>
@@ -609,7 +606,7 @@ function CaseDocumentsContent() {
                 <div>
                   <h3 className="font-bold text-sm text-[#16325C]">{previewDoc.fileName}</h3>
                   <p className="text-xs text-[#66758A]">
-                    {previewDoc.docType} &bull; Doc No.: {previewDoc.registrationNumber || "not detected"} &bull;{" "}
+                    {documentTypeLabel(previewDoc.docType)} &bull; Doc No.: {previewDoc.registrationNumber || "not detected"} &bull;{" "}
                     Read as: {READ_METHOD_LABEL[previewDoc.readMethod || "legacy"] || previewDoc.readMethod}
                   </p>
                 </div>

@@ -11,7 +11,13 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ### Added
 - Tamil + English OCR (Tesseract, built into PyMuPDF) for scanned pages, and optional Gemini OCR (`OCR_CLOUD_ENGINE=gemini`, off by default) with Tesseract kept as the cross-check. Scans are read in the background (`Extracting Text`); the API reports `readMethod` per document and `ocrEngine` per page. `python -m app.tools.fetch_tessdata` installs the models. (P1-04)
 
+### Changed
+- Tamil Nadu document types (22, with Tamil names) replace the Karnataka ones throughout: upload menu, checklist, intake ("Patta No.", Tamil Nadu banks), case page, LSR, AI prompt and rule keywords. One list in `backend/app/core/tn_documents.py`, mirrored in `frontend/src/lib/document-types.ts`. (P1-06, R-01)
+
 ### Fixed
+- Valid AI findings about agricultural land on Tamil documents are no longer discarded. (P1-06, R-47)
+- The fallback title-flow rule no longer reports "0 years traced" or a "verified" deed when no date was read. (P1-06, R-48)
+- The templates page no longer presents an invented bank policy. (P1-06, R-49)
 - Blank intake fields stay blank: no invented boundaries ("Road", "Adjacent Property"), branch or loan values, and the LSR prints "Not entered". Cases are created on the server only. Case numbers use the current year. (P1-13, R-45, R-46)
 - A `SUPABASE_SERVICE_ROLE_KEY` that is really the anon key, or belongs to another project, is reported at startup, in `/health/details` and in upload errors; production refuses to start. (P1-13, R-44)
 - The EC and missing-document code checks now run on every scrutiny, next to the AI's findings, not only when the AI fails. (P1-12, R-42)

@@ -288,7 +288,7 @@ function CaseDetailContent() {
                     <span className="font-mono font-bold text-[#172B4D]">{currentCase.surveyNumber}</span>
                   </div>
                   <div>
-                    <span className="text-[#66758A] block font-semibold text-[10px] uppercase">Khata Assessment</span>
+                    <span className="text-[#66758A] block font-semibold text-[10px] uppercase">Patta No.</span>
                     <span className="font-mono text-[#172B4D]">{currentCase.khataNumber || "Not provided"}</span>
                   </div>
                   <div>

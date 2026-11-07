@@ -15,7 +15,7 @@ Severity: **H** high (legal, security or data-loss risk) · **M** medium · **L*
 
 | ID | Sev | Finding | Evidence | Fixed in |
 |---|---|---|---|---|
-| R-01 | H | Built for Karnataka (98 references: Khata, RTC, BBMP, "High Court of Karnataka", Bengaluru); zero Tamil Nadu terms | `frontend/src/lib/mock-data.ts`, report page, prompts, migration seed | P0-01 (report text), Phase 1 (rest) |
+| R-01 | H | Built for Karnataka (98 references: Khata, RTC, BBMP, "High Court of Karnataka", Bengaluru); zero Tamil Nadu terms | `frontend/src/lib/mock-data.ts`, report page, prompts, migration seed | P0-01 (report text), P1-06 (rest) |
 | R-02 | H | OCR trigger counts only `a-zA-Z0-9`, so a clean Tamil PDF is sent to RapidOCR and its text is destroyed (73 Tamil chars → `'0W9D0 66w.  6T6142/'`). **Repro** | `backend/app/services/pdf_service.py:63` | Phase 1 |
 | R-03 | H | Grounding filter treats "patta" as a hallucination keyword and discards "Patta not furnished" findings. **Repro** | `backend/app/services/ai_scrutiny_service.py:251` | P0-12 |
 | R-04 | M | AI is a single Gemini call, 15 s timeout, thinking disabled; no extraction, classification or chain-of-title data | `ai_scrutiny_service.py:122,145` | Phase 2 |
@@ -66,3 +66,6 @@ Severity: **H** high (legal, security or data-loss risk) · **M** medium · **L*
 | R-44 | M | A wrong `SUPABASE_SERVICE_ROLE_KEY` (the anon key, which sits next to it in the dashboard) was accepted silently; uploads then failed with only "HTTP 4xx" | `storage_service.py` | P1-13 |
 | R-45 | H | When the server could not create a case, the browser created a local-only case with a made-up number and showed "Case Created"; uploads to it failed | `addCase` in `case-context.tsx` | P1-13 |
 | R-46 | H | Blank intake fields were filled with invented values (boundaries "As per deed / Road / Adjacent Property", "Main Branch", "To be sanctioned"), which reached the AI prompt, the boundary check and the printed LSR. Case numbers hardcoded 2026 | `cases/new/page.tsx`, `cases.py`, `report_service.py` | P1-13 |
+| R-47 | M | The filter that discards AI findings about agricultural land unless the documents mention it knew only English (and Karnataka) words, so valid findings on Tamil documents saying நன்செய் / புன்செய் were discarded | `ai_scrutiny_service._verify_and_ground_finding` | P1-06 |
+| R-48 | M | With no readable deed date, the fallback rule reported "30-Year Chain Continuity Deficit (0 Years Traced)" and cited the "earliest verified deed"; years in file names like `Sale_Deed_2016.pdf` were missed | `ai_scrutiny_service._execute_rule_engine` | P1-06 |
+| R-49 | M | The templates page presented an invented "State Bank of India — Standard" policy with Karnataka documents (e-Khata, BBMP/BDA) | `frontend/src/lib/mock-data.ts` | P1-06 |

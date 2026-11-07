@@ -144,7 +144,7 @@ def test_fallback_to_rule_engine_on_gemini_api_failure():
             # Verifies graceful fallback to deterministic rule engine
             assert len(findings) > 0
             titles = [f["title"] for f in findings]
-            assert any("30-Year Chain Continuity Deficit" in t for t in titles)
+            assert any(t.startswith("Prior Link Deeds Needed") for t in titles)
             assert any("Schedule Boundary Verification" in t for t in titles)
 
 
@@ -164,4 +164,4 @@ def test_fallback_when_api_key_empty():
         findings = AiScrutinyService.analyze_case_documents(case_data, docs)
         assert len(findings) > 0
         titles = [f["title"] for f in findings]
-        assert any("30-Year Chain Continuity Deficit" in t for t in titles)
+        assert any(t.startswith("Prior Link Deeds Needed") for t in titles)

@@ -148,11 +148,16 @@ export default function NewCasePage() {
                   className="w-full px-3.5 py-2 rounded-xl border border-[#E3E9F2] bg-[#F7F9FC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2457C5]/20 focus:border-[#2457C5]"
                 >
                   <option value="State Bank of India">State Bank of India</option>
+                  <option value="Indian Bank">Indian Bank</option>
+                  <option value="Indian Overseas Bank">Indian Overseas Bank</option>
+                  <option value="Canara Bank">Canara Bank</option>
+                  <option value="Tamilnad Mercantile Bank">Tamilnad Mercantile Bank</option>
+                  <option value="Karur Vysya Bank">Karur Vysya Bank</option>
+                  <option value="City Union Bank">City Union Bank</option>
                   <option value="HDFC Bank">HDFC Bank</option>
                   <option value="ICICI Bank">ICICI Bank</option>
                   <option value="Axis Bank">Axis Bank</option>
                   <option value="Bank of Baroda">Bank of Baroda</option>
-                  <option value="Canara Bank">Canara Bank</option>
                   <option value="Punjab National Bank">Punjab National Bank</option>
                   <option value="Other Bank / Housing Finance">Other Financial Institution</option>
                 </select>
@@ -274,13 +279,13 @@ export default function NewCasePage() {
                   <option value="Apartment / Flat">Apartment / Flat</option>
                   <option value="Independent House / Villa">Independent House / Villa</option>
                   <option value="Commercial Property">Commercial Property</option>
-                  <option value="Agricultural / Non-Agricultural Land">Converted Land</option>
+                  <option value="Agricultural / Non-Agricultural Land">Agricultural / Converted Land</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-[#172B4D] mb-1">
-                  Survey / CTS / Plot No. <span className="text-[#C03945]">*</span>
+                  Survey / Sub-division / Plot No. <span className="text-[#C03945]">*</span>
                 </label>
                 <input
                   type="text"
@@ -294,11 +299,11 @@ export default function NewCasePage() {
 
               <div>
                 <label className="block text-xs font-semibold text-[#172B4D] mb-1">
-                  Khata / Assessment No.
+                  Patta No.
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. BBMP/KA/2022/91"
+                  placeholder="e.g. 1234"
                   value={khataNumber}
                   onChange={(e) => setKhataNumber(e.target.value)}
                   className="w-full px-3.5 py-2 rounded-xl border border-[#E3E9F2] bg-[#F7F9FC] placeholder-[#66758A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2457C5]/20 focus:border-[#2457C5] font-mono"
@@ -312,7 +317,7 @@ export default function NewCasePage() {
                 <textarea
                   required
                   rows={2}
-                  placeholder="e.g. Site No. 42, Ward No. 84, Domlur Layout, Bangalore - 560071"
+                  placeholder="e.g. Plot No. 12, 2nd Street, Velachery Village, Velachery Taluk, Chennai District - 600042"
                   value={propertyAddress}
                   onChange={(e) => setPropertyAddress(e.target.value)}
                   className="w-full px-3.5 py-2 rounded-xl border border-[#E3E9F2] bg-[#F7F9FC] placeholder-[#66758A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2457C5]/20 focus:border-[#2457C5] resize-none"

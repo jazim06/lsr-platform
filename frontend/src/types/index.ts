@@ -22,6 +22,7 @@ export interface Case {
   propertyAddress: string;
   propertyType: PropertyType;
   surveyNumber: string;
+  /** Patta number. The field keeps its old name (khata) to avoid a schema change. */
   khataNumber?: string;
   boundaries: {
     north: string;
@@ -44,15 +45,29 @@ export interface Case {
   };
 }
 
+// Tamil Nadu document types (P1-06). Must match backend/app/core/tn_documents.py; the list with
+// Tamil names is in lib/document-types.ts. Older documents may carry earlier (Karnataka) type names.
 export type DocumentType =
   | "Sale Deed / Title Deed"
   | "Mother Deed / Prior Deed"
+  | "Settlement Deed"
+  | "Partition Deed"
+  | "Gift Deed"
+  | "Release Deed"
+  | "Will / Probate"
+  | "Power of Attorney"
+  | "Legal Heir Certificate"
+  | "Death Certificate"
   | "Encumbrance Certificate (EC)"
-  | "Khata Certificate / Patta"
-  | "Khata Extract / RTC"
+  | "Patta / Chitta"
+  | "A-Register Extract"
+  | "Adangal"
+  | "FMB Sketch"
+  | "TSLR Extract"
   | "Property Tax Receipt"
+  | "Layout Approval (DTCP / CMDA)"
   | "Building Plan Approval"
-  | "Possession Certificate"
+  | "Completion Certificate"
   | "Identity Proof (Aadhaar/PAN)"
   | "Other Ancillary Document";
 

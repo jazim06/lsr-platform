@@ -55,7 +55,7 @@ def test_missing_ec_is_flagged_even_when_the_ai_answers():
 
 def test_heuristic_rules_stay_out_of_the_ai_path():
     titles = [f["title"] for f in with_ai([SALE, SHORT_TAMIL_EC])]
-    assert not any(t.startswith("30-Year Chain Continuity Deficit") for t in titles)
+    assert not any(t.startswith(("Prior Link Deeds Needed", "Title Flow Period Not Detected")) for t in titles)
     assert not any(t.startswith("Schedule Boundary") for t in titles)
 
 
@@ -72,7 +72,7 @@ def test_rule_engine_fallback_runs_code_checks_once():
     ec = [f for f in findings if f["title"].startswith("EC ")]
     assert len(ec) == 1
     assert all(f["detection_source"] == "rule_engine" for f in findings)
-    assert any(f["title"].startswith("30-Year Chain Continuity Deficit") for f in findings), "fallback keeps its other rules"
+    assert any(f["title"].startswith(("Prior Link Deeds Needed", "Title Flow Period Not Detected")) for f in findings), "fallback keeps its other rules"
 
 
 def test_no_documents_is_reported_by_the_code_checks():
@@ -103,3 +103,11 @@ def test_missing_confidence_is_not_invented_and_issue_key_is_used_as_title():
     ai = by_source(with_ai([SALE], ai_findings=[finding]), "gemini")
     assert ai[0]["title"] == "Parent deed not furnished"
     assert ai[0]["ai_confidence"] == 0.0, "the old default invented 0.95"
+
+
+def test_unknown_title_flow_period_is_not_reported_as_zero_years():
+    undated = {"id": "d1", "file_name": "deed.pdf", "doc_type": "Sale Deed / Title Deed", "doc_date": None,
+               "pages": [{"page_number": 1, "raw_text": "A deed with no readable date."}]}
+    titles = [f["title"] for f in rules_only([undated])]
+    assert "Title Flow Period Not Detected — Check Prior Link Deeds" in titles
+    assert not any("0 Years" in t for t in titles)

@@ -111,14 +111,32 @@ Findings:
     - plus the code check "EC Covers Only 6 Years — 30 Required".
   - Frontend: `tsc` clean, ESLint at baseline, build OK.
 
-### [ ] P1-06 Tamil Nadu document types and vocabulary (R-01)
+### [x] P1-06 Tamil Nadu document types and vocabulary (R-01, R-47, R-48, R-49)
 
-- Replace the Karnataka document types (Khata, RTC, BBMP) with TN ones, each with Tamil and English names:
-  - sale deed (கிரைய ஆவணம்), settlement, partition, release, gift, will, legal-heir certificate (வாரிசு சான்றிதழ்)
-  - patta/chitta, A-register, adangal, FMB, TSLR
-  - EC Form 15/16, property tax receipt, DTCP/CMDA layout and building approvals, power of attorney
-- Classification keywords in Tamil and English.
-- Prompts and rule texts use TN terms.
+- **Change:**
+  - **Document types:** one list of 22 Tamil Nadu document types with Tamil names and groups (title, succession, encumbrance, revenue, approvals, identity) in `backend/app/core/tn_documents.py`. The frontend copy is `frontend/src/lib/document-types.ts`, and a test keeps the two identical.
+  - Values that were not Karnataka-specific keep their spelling, so existing documents and the EC / prior-deed rules still work. Khata and RTC are gone.
+  - **UI:**
+    - The type menu is grouped and bilingual, and documents show "Patta / Chitta · பட்டா / சிட்டா".
+    - The upload checklist names TNREGINET, patta/chitta, A-register, adangal, FMB, TSLR and DTCP/CMDA, and says each bank's list may differ.
+    - Intake asks for a "Patta No." and lists Tamil Nadu banks (Indian Bank, IOB, TMB, KVB, City Union Bank). The Bangalore example address is replaced by a Chennai one.
+    - The case page and the LSR say "Patta No.". The field keeps the name `khata_number` to avoid a schema change.
+  - **Templates (R-49):** the preview templates presented an invented "State Bank of India" policy with Karnataka documents. They are replaced with two labelled Tamil Nadu *examples* that name no bank.
+  - **AI prompt:**
+    - Tamil Nadu context: TNREGINET, Form 15/16, Revenue Department records, DTCP/CMDA, and the bilingual document list.
+    - Evidence is quoted verbatim, Tamil stays Tamil, no translation.
+    - No other states' terms.
+  - **Keyword lists:**
+    - Long-document page selection and the fallback mortgage rule (அடமான, ஜப்தி) now include Tamil words.
+    - EC detection also matches வில்லங்க.
+  - **R-47:** the agricultural-claim filter knew only English (plus Karnataka terms), so it discarded valid findings on Tamil documents that say நன்செய் / புன்செய். It now includes Tamil terms.
+  - **R-48:** with no readable deed date, the fallback rule reported "30-Year Chain Continuity Deficit (0 Years Traced)" and "Earliest verified deed". It now says "Title Flow Period Not Detected — Check Prior Link Deeds". The title is now "Prior Link Deeds Needed — Earliest Dated Document <year> (<n> Years)", with no "verified". Years in file names such as `Sale_Deed_2016.pdf` are now found.
+- **Evidence:**
+  - `tests/test_phase1_tn_vocabulary.py` (9 tests): the lists match; no Karnataka terms in runtime code; Tamil Nadu prompt; Tamil agricultural finding kept; Tamil mortgage recital flagged; Tamil EC file name; "Patta No." in the LSR.
+  - Plus 1 test for the unknown-period case. Full suite: 176 passed, 2 skipped.
+  - Frontend: `tsc` clean, ESLint at baseline, build OK.
+  - Live run on the public Tamil patta and EC: both Gemini models answered 504 under load, and the labelled rule checks ran. A direct call with the same 2,046-token request took 30 s. So the 45 s per-attempt limit is tight on busy days (see `GEMINI_TIMEOUT_SECONDS`).
+- **To confirm with the advocate:** the Tamil names, and which types his banks use.
 
 ### [ ] P1-07 Bank × property-type checklists (needs the advocate)
 
@@ -190,4 +208,5 @@ Record the answer in an ADR.
 - 2026-11-07 — P1-04: Tamil-aware and garble-aware text-layer check, Tesseract `tam+eng` as the default OCR (Gemini optional, off), background reading, per-page provenance. Found and fixed R-40 (upload page invented document records) and R-41 (no .dockerignore). Found R-42 (code checks skipped when the AI answers) → P1-12.
 - 2026-11-07 — P1-12: code checks run alongside the AI; Gemini structured output; no invented or displayed AI confidence (R-43). `gemini-3.8-flash` answered 504 on every scrutiny today; `3.5-flash` answered each time.
 - 2026-11-07 — Checked the newly pasted `SUPABASE_SERVICE_ROLE_KEY`: it is the anon key (R-44). Fixed invented case data (R-45, R-46) as P1-13.
+- 2026-11-07 — P1-06: Tamil Nadu document types and vocabulary across UI, AI prompt, rules and LSR; found and fixed R-47 (Tamil agricultural findings discarded), R-48 ("0 years traced"), R-49 (invented bank policy in templates).
 - 2026-11-07 — P1-01, P1-02 and P1-05 merged to `main` at the owner's request; the rest of Phase 1 continues on `phase-1/tamil-nadu-real-data`.
