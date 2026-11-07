@@ -4,6 +4,7 @@ import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { useCases } from "@/context/case-context";
+import { DOCUMENT_TYPES, documentTypeLabel } from "@/lib/document-types";
 import {
   IconSearch,
   IconUploadCloud,
@@ -19,19 +20,12 @@ export default function DocumentLibraryPage() {
   const [selectedType, setSelectedType] = useState<string>("All");
   const [selectedCase, setSelectedCase] = useState<string>("All");
 
-  const documentTypes: Array<string> = [
-    "All",
-    "Sale Deed / Title Deed",
-    "Mother Deed / Prior Deed",
-    "Encumbrance Certificate (EC)",
-    "Khata Certificate / Patta",
-    "Khata Extract / RTC",
-    "Property Tax Receipt",
-    "Building Plan Approval",
-    "Possession Certificate",
-    "Identity Proof (Aadhaar/PAN)",
-    "Other Ancillary Document",
-  ];
+  // Tamil Nadu types (P1-06), plus any older type names that existing documents still carry.
+  const documentTypes: Array<string> = useMemo(() => {
+    const known = DOCUMENT_TYPES.map((t) => t.value as string);
+    const legacy = Array.from(new Set(documents.map((d) => d.docType as string))).filter((t) => !known.includes(t));
+    return ["All", ...known, ...legacy];
+  }, [documents]);
 
   const caseMap = useMemo(() => {
     const map = new Map<string, (typeof cases)[0]>();
@@ -229,7 +223,7 @@ export default function DocumentLibraryPage() {
                                 {doc.fileName}
                               </span>
                               <span className="text-[11px] text-[#2457C5] font-medium block">
-                                {doc.docType}
+                                {documentTypeLabel(doc.docType)}
                               </span>
                             </div>
                           </td>
@@ -298,7 +292,7 @@ export default function DocumentLibraryPage() {
                       <div className="flex items-start justify-between gap-2">
                         <div className="space-y-0.5">
                           <h4 className="font-semibold text-xs text-[#172B4D]">{doc.fileName}</h4>
-                          <span className="text-[11px] text-[#2457C5] font-medium block">{doc.docType}</span>
+                          <span className="text-[11px] text-[#2457C5] font-medium block">{documentTypeLabel(doc.docType)}</span>
                         </div>
                         <span
                           className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold border ${getStatusBadge(

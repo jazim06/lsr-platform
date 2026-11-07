@@ -12,10 +12,20 @@ SYSTEM_LEGAL_PROMPT = """
 You are an expert Indian Property Law & Title Scrutiny advocate.
 You are scrutinizing property title documents submitted for a Bank Legal Scrutiny Report (LSR).
 
+CONTEXT (Tamil Nadu):
+- The property is in Tamil Nadu. Documents may be in Tamil, English or both, typed or read by OCR from scans.
+  OCR text can contain errors; never correct or translate it.
+- Tamil Nadu documents include: {glossary}.
+- Encumbrance Certificates come from TNREGINET or the Sub-Registrar Office (Form 15 lists registered
+  transactions; Form 16 is a nil certificate). Revenue records (patta / chitta, A-register, adangal,
+  FMB sketch, TSLR) come from the Revenue Department. Layout and building approvals come from DTCP or CMDA.
+- Use Tamil Nadu terms. Do not use other states' terms such as khata, RTC or pahani.
+
 RULES FOR CITATION & ACCURACY:
 1. Base all findings ONLY on the authentic text of the provided documents.
 2. DO NOT hallucinate, guess, or invent legal clauses, names, or page numbers.
-3. Every finding MUST include the exact source_doc_name, exact page_number, and an exact verbatim evidence_snippet from that page.
+3. Every finding MUST include the exact source_doc_name, exact page_number, and an exact verbatim evidence_snippet from that page,
+   copied character for character in its original language (Tamil stays Tamil). Never translate the evidence_snippet.
 4. STRICT CITATION GROUNDING:
    - NEVER assume agricultural conversion, land-classification or survey demarcation problems unless the document text explicitly mentions them (e.g. 'agricultural', 'conversion', 'poramboke').
    - Revenue records that are required but not uploaded (patta, chitta, adangal, FMB sketch) MAY be reported as 'Missing Mandatory Document'.
@@ -36,6 +46,10 @@ RULES FOR CITATION & ACCURACY:
    "source_doc_name", "page_number", "evidence_snippet", "suggested_query_text"}]}. "title" is a short heading.
    Use an empty evidence_snippet when the finding is about something missing from the documents.
 """
+
+from app.core.tn_documents import prompt_glossary  # noqa: E402
+
+SYSTEM_LEGAL_PROMPT = SYSTEM_LEGAL_PROMPT.replace("{glossary}", prompt_glossary())
 
 VALID_CATEGORIES = {
     "Chain of Title Break",
@@ -231,7 +245,11 @@ class AiScrutinyService:
                 tail_pages = pages[-5:]
                 middle_pages = pages[8:-5]
 
-                keywords = ("schedule", "boundary", "north", "south", "east", "west", "survey", "encumbrance", "mortgage", "charge", "condition", "khata")
+                keywords = ("schedule", "boundary", "north", "south", "east", "west", "survey", "encumbrance", "mortgage",
+                            "charge", "condition", "patta", "extent",
+                            # Tamil: schedule, boundary, east, west, north, south, survey no., extent, mortgage, encumbrance
+                            "அட்டவணை", "எல்லை", "கிழக்கு", "மேற்கு", "வடக்கு", "தெற்கு", "புல எண்", "விஸ்தீர",
+                            "அடமான", "வில்லங்க")
                 key_middle = [p for p in middle_pages if any(kw in p.get("raw_text", "").lower() for kw in keywords)]
                 selected_pages = lead_pages + key_middle[:7] + tail_pages
 
@@ -479,7 +497,10 @@ Respond in valid JSON format with a list of 'findings'.
         # Hallucination filter: if a finding asserts agricultural demarcation or conversion problems
         # but no document mentions them, reject it. ("patta" is deliberately not a keyword: every
         # Tamil Nadu property has a patta, so mentioning it is not a sign of hallucination.)
-        agri_keywords = ["agricultural", "agriculture", "conversion order", "dc conversion", "pahani", "rtc extract", "phodi"]
+        # English and Tamil (agricultural, wet land, dry land). Tamil documents describe land as நன்செய் / புன்செய்;
+        # with English-only keywords a valid finding on a Tamil document was discarded (P1-06).
+        agri_keywords = ["agricultural", "agriculture", "conversion order", "land conversion", "reclassification",
+                         "விவசாய", "நன்செய்", "புன்செய்", "நஞ்சை", "புஞ்சை"]
         finding_mentions_agri = any(kw in description or kw in title for kw in agri_keywords)
         if finding_mentions_agri and total_text_len > 100:
             corpus_has_agri = any(any(kw in p["raw_text"].lower() for kw in agri_keywords) for p in all_pages)
@@ -555,7 +576,8 @@ Respond in valid JSON format with a list of 'findings'.
         # -------------------------------------------------------------
         def is_ec_doc(d: Dict[str, Any]) -> bool:
             target = f"{d.get('file_name', '')} {d.get('doc_type', '')}".lower()
-            return "encumbrance" in target or bool(re.search(r"\b(ec|form[-_ ]?15|form[-_ ]?16)\b", target))
+            return ("encumbrance" in target or "வில்லங்க" in target
+                    or bool(re.search(r"\b(ec|form[-_ ]?15|form[-_ ]?16)\b", target)))
 
         ec_docs = [d for d in documents_with_pages if is_ec_doc(d)]
         if not ec_docs:
@@ -601,21 +623,42 @@ Respond in valid JSON format with a list of 'findings'.
         primary_pages = primary_doc.get("pages", [])
 
         # -------------------------------------------------------------
-        # Rule 2: 30-Year Chain Continuity Deficit Check
+        # Rule 2: prior link deeds for a 30-year title flow (fallback heuristic)
         # (Correctly categorized as Missing Mandatory Document, NOT Chain of Title Break)
         # -------------------------------------------------------------
         has_mother_deed = any("mother" in d["file_name"].lower() or "prior" in d["doc_type"].lower() or "link" in d["file_name"].lower() for d in documents_with_pages)
-        earliest_year = datetime.now().year
+        current_year = datetime.now().year
+        years_found = []
         for d in documents_with_pages:
             date_str = d.get("doc_date") or ""
-            year_match = re.search(r"\b(19\d\d|20\d\d)\b", date_str + " " + d["file_name"])
+            # (?<!\d)…(?!\d) rather than \b: "Sale_Deed_2016.pdf" has no word boundary before 2016.
+            year_match = re.search(r"(?<!\d)(19\d\d|20\d\d)(?!\d)", date_str + " " + d["file_name"])
             if year_match:
-                earliest_year = min(earliest_year, int(year_match.group(1)))
+                years_found.append(int(year_match.group(1)))
+        earliest_year = min(years_found) if years_found else None
 
-        current_year = datetime.now().year
-        span_years = current_year - earliest_year
+        if earliest_year is None:
+            # No deed date was read: the period is unknown, not "0 years" (ADR-0001).
+            findings.append({
+                "title": "Title Flow Period Not Detected — Check Prior Link Deeds",
+                "category": "Missing Mandatory Document",
+                "severity": "warning",
+                "description": "No deed date could be read from the uploaded documents, so the period covered by the title flow is unknown. Bank title scrutiny normally requires a 30-year flow of title; check the prior link deeds against the documents.",
+                "source_doc_id": None,
+                "source_doc_name": "Not linked to a document",
+                "page_number": 1,
+                "evidence_snippet": "",
+                "ai_confidence": 1.0,
+                "suggested_query_text": f"Please furnish certified copies of the prior link deeds establishing the flow of title for the last {REQUIRED_EC_YEARS} years.",
+                "lawyer_decision": "pending",
+                "lawyer_notes": "",
+                "is_ai_generated": True,
+            })
+            span_years = None
+        else:
+            span_years = current_year - earliest_year
 
-        if not has_mother_deed or span_years < 30:
+        if span_years is not None and (not has_mother_deed or span_years < 30):
             date_quote = None
             if primary_pages:
                 p1_text = primary_pages[0].get("raw_text", "")
@@ -624,16 +667,16 @@ Respond in valid JSON format with a list of 'findings'.
                     date_quote = m.group(1)
 
             evidence_str = (
-                f"Primary deed registered on: {date_quote}. Missing link deeds from {current_year - 30} to {earliest_year}."
+                f"Primary deed dated: {date_quote}. Link deeds needed from {current_year - 30} to {earliest_year}."
                 if date_quote
-                else f"Earliest verified deed dated {earliest_year}. Missing link deeds from {current_year - 30} to {earliest_year}."
+                else f"Earliest date read from the uploaded documents: {earliest_year}. Link deeds needed from {current_year - 30} to {earliest_year}."
             )
 
             findings.append({
-                "title": f"30-Year Chain Continuity Deficit ({span_years} Years Traced - Prior Link Deeds Required)",
+                "title": f"Prior Link Deeds Needed — Earliest Dated Document {earliest_year} ({span_years} Years)",
                 "category": "Missing Mandatory Document",
                 "severity": "warning",
-                "description": f"Available registered deeds trace back {span_years} years (earliest deed: {earliest_year}). Bank title scrutiny normally requires an unbroken 30-year flow of title. Certified copies of antecedent link deeds establishing flow of title from {current_year - 30} to {earliest_year} should be produced.",
+                "description": f"The earliest date read from the uploaded documents is {earliest_year}, {span_years} years ago. Bank title scrutiny normally requires an unbroken 30-year flow of title. Certified copies of antecedent link deeds establishing flow of title from {current_year - 30} to {earliest_year} should be produced.",
                 "source_doc_id": primary_doc["id"],
                 "source_doc_name": primary_doc["file_name"],
                 "page_number": 1,
@@ -738,7 +781,8 @@ Respond in valid JSON format with a list of 'findings'.
         # -------------------------------------------------------------
         for p in primary_pages:
             p_text = p.get("raw_text", "")
-            m = re.search(r"([^\.\n]*(?:mortgage|charge|hypothecat|court\s+attachment|lis\s+pendens)[^\.\n]*)", p_text, re.IGNORECASE)
+            # English and Tamil (அடமான = mortgage, ஜப்தி = attachment).
+            m = re.search(r"([^\.\n]*(?:mortgage|charge|hypothecat|court\s+attachment|lis\s+pendens|அடமான|ஜப்தி)[^\.\n]*)", p_text, re.IGNORECASE)
             if m:
                 clean_snip = m.group(1).strip()
                 if len(clean_snip) > 15:

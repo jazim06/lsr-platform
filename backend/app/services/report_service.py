@@ -167,7 +167,7 @@ class ReportService:
         elements.append(Paragraph(
             f"<b>Address:</b> {_p(case_data.get('property_address'))}<br/>"
             f"<b>Survey No.:</b> {_p(case_data.get('survey_number'))} | "
-            f"<b>Patta / Khata No.:</b> {_p(case_data.get('khata_number') or 'Not entered')}<br/>"
+            f"<b>Patta No.:</b> {_p(case_data.get('khata_number') or NOT_ENTERED)}<br/>"
             # Blank boundaries print as "Not entered", never as an invented value (R-46).
             f"<b>Boundaries:</b> North: {_p(case_data.get('boundary_north') or NOT_ENTERED)} | "
             f"South: {_p(case_data.get('boundary_south') or NOT_ENTERED)} | "
