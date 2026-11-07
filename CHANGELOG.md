@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each entry names its task ID.
+
+## [Unreleased] — Phase 0: stop the bleeding
+
+Operators: read **Upgrade notes** at the bottom before deploying.
+
+### Added
+- Development workflow and documentation: `CLAUDE.md`, `AGENTS.md`, `docs/` (product, roadmap, workflow, codebase review, ADRs 0001–0003, Phase 0 plan). (P0-00)
+- Report outcome **Opinion Pending**, the default for new cases. The API returns `opinionConclusion`, the fixed wording for the chosen outcome. (P0-01, P0-02)
+- Bank letter PDF with approved queries only: `GET /api/v1/cases/{id}/queries/letter.pdf`, plus a "Bank Letter (PDF)" button. (P0-05)
+- `detectionSource` on every finding (`gemini`, `rule_engine`, `advocate`, `legacy`), with labels in the UI and a "rule checks only" banner. (P0-04)
+- Finding category **Other Observation**. (P0-04)
+- EC rule that reads the EC period, joins consecutive ECs, reports gaps, and drafts a query for the missing period. (P0-03)
+- Real forgot/reset password through Supabase. (P0-11)
+- Phase 0 test suite: 54 new tests in `backend/tests/test_phase0_*.py`. (P0-01 – P0-12)
+
+### Changed
+- The LSR conclusion follows the chosen opinion. Empty sections print `[Not yet written by the advocate]`. The PDF includes every section the advocate edits. The letterhead comes from the chamber profile. The page size is A4. (P0-01)
+- Signing (now "Approve for Issue") requires an opinion and a flow-of-title narrative. Approval wording no longer claims a digital signature. (P0-01, P0-02)
+- Bank queries start as drafts with no approved text. Approving snapshots the wording. Editing an approved query returns it to Draft. "Sent to Bank" requires approval. (P0-05)
+- Document confidence is measured: text layer = 1.0, OCR = engine score, unreadable = 0. Undetected dates show "Not detected". Failed extraction shows `Failed`. (P0-10)
+- The frontend shows only what the server confirmed for reports, queries and findings, and shows the server's reason when it refuses. (P0-01, P0-02, P0-05)
+- Activity page renamed "Recent Activity", with no audit-log claim. Team page shows only the signed-in advocate. Templates page marked preview-only. (P0-11)
+
+### Fixed
+- The PDF called a "Defective" title "valid, marketable". (P0-01, R-07)
+- The rule engine called a 5-year EC "30-year verified". (P0-03, R-06)
+- "Patta / Chitta not furnished" findings were discarded as hallucinations. (P0-12, R-03)
+- Unknown AI categories became "Chain of Title Break"; unmatched findings were pinned to the first document. (P0-04, R-05)
+- PDF generation crashed on `&` or `<` in advocate text. (P0-01, R-31)
+- Manual findings sent a made-up document id; links to documents of other cases are now rejected. (P0-04, R-28)
+- Order-dependent backend tests. (R-29)
+
+### Security
+- Production really runs as production: `ENVIRONMENT` is accepted as an alias of `APP_ENV`, and `DEBUG` defaults to off and is forced off in production. The registration confirmation link is returned only in development and is never logged. (P0-06, R-15)
+- Tokens are accepted only in the `Authorization` header (`?token=` removed). Documents and PDFs load as `blob:` URLs. (P0-07, R-16)
+- Fail closed: a storage failure returns 503 with nothing saved; no silent local-disk or SQLite fallback in production; a missing file returns 404, not a blank PDF. (P0-08, R-19)
+- No hardcoded Supabase project URL in the backend or the frontend. (P0-06, R-17, R-33)
+- Confidential architecture PDFs moved out of `frontend/public/`. `backend/storage/` is git-ignored. (P0-09, R-18)
+
+### Removed
+- Invented report narratives and conditions (server and browser), preset opinion, fake team members, the artificial 1.2 s delay, the mock password-reset link, the "Clean Title Verified" and "Identity Verified" labels. (P0-01, P0-02, P0-11)
+
+### Upgrade notes
+1. Apply `supabase/migrations/20261106_phase0_safety.sql` before deploying the backend. Then run its follow-up queries.
+2. The backend needs `APP_ENV=production`, a PostgreSQL `DATABASE_URL`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. It refuses to start in production on SQLite.
+3. The frontend build needs `NEXT_PUBLIC_SUPABASE_URL`.
+4. Add `https://<frontend-domain>/reset-password` to the Supabase Auth redirect URLs.
+5. Delete any local `backend/lsr_local.db`.
