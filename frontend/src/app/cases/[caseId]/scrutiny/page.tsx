@@ -23,6 +23,15 @@ import {
 } from "@/components/icons";
 import { fetchAuthenticatedBlobUrl, fetchDocumentPagesFromBackend } from "@/lib/api";
 
+// Which engine produced the page text (P1-04). OCR text is machine-read and unconfirmed (ADR-0004).
+const PAGE_SOURCE_LABEL: Record<string, string> = {
+  text_layer: "PDF text",
+  tesseract: "OCR (Tamil + English) · unconfirmed",
+  gemini: "OCR (Gemini) · unconfirmed",
+  rapidocr: "OCR (English only) · unconfirmed",
+  none: "Not read",
+};
+
 function CaseScrutinyContent() {
   const params = useParams();
   const caseId = params.caseId as string;
@@ -74,7 +83,7 @@ function CaseScrutinyContent() {
   const [activeDocOverrideId, setActiveDocOverrideId] = useState<string | null>(null);
 
   // Genuine extracted document pages state
-  const [documentPages, setDocumentPages] = useState<Record<number, { text: string; ocrApplied: boolean }>>({});
+  const [documentPages, setDocumentPages] = useState<Record<number, { text: string; ocrApplied: boolean; ocrEngine?: string }>>({});
   const [loadingPages, setLoadingPages] = useState(false);
 
   // Authenticated PDF blob stream
@@ -203,7 +212,7 @@ function CaseScrutinyContent() {
       return;
     }
 
-    const initialMap: Record<number, { text: string; ocrApplied: boolean }> = {};
+    const initialMap: Record<number, { text: string; ocrApplied: boolean; ocrEngine?: string }> = {};
     if (activeDocument.sampleSnippets) {
       for (const s of activeDocument.sampleSnippets) {
         initialMap[s.page] = { text: s.text, ocrApplied: false };
@@ -216,9 +225,9 @@ function CaseScrutinyContent() {
     fetchDocumentPagesFromBackend(activeDocument.id)
       .then((res) => {
         if (isMounted && res.success && res.data) {
-          const fullMap: Record<number, { text: string; ocrApplied: boolean }> = {};
+          const fullMap: Record<number, { text: string; ocrApplied: boolean; ocrEngine?: string }> = {};
           for (const p of res.data) {
-            fullMap[p.pageNumber] = { text: p.rawText, ocrApplied: p.ocrApplied };
+            fullMap[p.pageNumber] = { text: p.rawText, ocrApplied: p.ocrApplied, ocrEngine: p.ocrEngine };
           }
           setDocumentPages(fullMap);
         }
@@ -774,7 +783,8 @@ function CaseScrutinyContent() {
                         ? "text-[#16805D] bg-[#16805D]/10 border-[#16805D]/20"
                         : "text-[#2457C5] bg-[#2457C5]/10 border-[#2457C5]/20"
                     }`}>
-                      {documentPages[activeViewerPage]?.ocrApplied ? "RapidOCR Stream" : "Vector Text Stream"}
+                      {PAGE_SOURCE_LABEL[documentPages[activeViewerPage]?.ocrEngine || ""] ||
+                        (documentPages[activeViewerPage]?.ocrApplied ? "OCR text · unconfirmed" : "PDF text")}
                     </span>
                   </div>
 
