@@ -6,12 +6,15 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ### Added
 - OCR evaluation harness `backend/eval/` with 15 public TN sample documents (kept outside the repo), 5 answer keys, and a sample downloader. Baseline: RapidOCR reads 0% of Tamil terms; Tesseract `tam+eng` reads 65%. (P1-02)
+- `gemini` engine in the OCR evaluation (`--engines gemini`, `--gemini-model`, `--only`). Gemini 3.5 Flash reads 97% of Tamil terms but invents values in blurred fields (R-39). (P1-03)
 
 ### Fixed
+- AI scrutiny never ran: the Gemini timeout was 15 ms (google-genai uses milliseconds). It now uses a real timeout, retries on 503/429, falls back to `GEMINI_FALLBACK_MODELS`, and keeps a total time budget. Findings record the model used. (P1-11, R-38)
 - Landing page and case overview no longer claim verified citations, certified reports or digital sign-off; an empty Khata number no longer shows "Registered". (P1-01, R-35)
 - The EC rule reads Tamil search periods ("<date> (முதல்) <date> வரை"), including OCR-garbled ones. (P1-05, R-37)
 
 ### Developer setup
+- New backend settings: `GEMINI_FALLBACK_MODELS` (default `gemini-3.5-flash`), `GEMINI_TIMEOUT_SECONDS` (45), `GEMINI_TOTAL_BUDGET_SECONDS` (100), `GEMINI_RETRIES` (2).
 - `pip install --prefer-binary` (Intel Macs otherwise compile PyMuPDF from source); `backend/.env.example` has safe local defaults.
 
 ## [Unreleased] — Phase 0: stop the bleeding (merged to `main` 2026-11-07, not yet deployed)
