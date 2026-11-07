@@ -1,12 +1,14 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://tintsoyiruagowfkzldw.supabase.co";
+// No real project URL as a fallback (R-17): an unconfigured build must look unconfigured.
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://supabase-not-configured.invalid";
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 
 export const isSupabaseConfigured = Boolean(
   supabaseUrl &&
   supabaseAnonKey &&
   !supabaseUrl.includes("your-project-id") &&
+  !supabaseUrl.includes("supabase-not-configured") &&
   supabaseAnonKey !== "your-anon-key-placeholder"
 );
 

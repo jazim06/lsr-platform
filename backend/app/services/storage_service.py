@@ -22,41 +22,66 @@ def sanitize_filename(name: str) -> str:
     return clean_name or "document.pdf"
 
 
+class StorageUnavailableError(RuntimeError):
+    """Raised when a document cannot be stored durably. Callers must fail the request (ADR-0003)."""
+
+
 class StorageService:
     def __init__(self):
-        self.supabase_url = settings.SUPABASE_URL.strip() if settings.SUPABASE_URL else None
-        self.supabase_key = settings.SUPABASE_SERVICE_ROLE_KEY.strip() if settings.SUPABASE_SERVICE_ROLE_KEY else None
         self.bucket_name = "legal-documents"
+
+    # Read settings at call time so configuration (and tests) cannot drift from what was cached at import.
+    @property
+    def supabase_url(self) -> Optional[str]:
+        return settings.SUPABASE_URL.strip().rstrip("/") if settings.SUPABASE_URL else None
+
+    @property
+    def supabase_key(self) -> Optional[str]:
+        return settings.SUPABASE_SERVICE_ROLE_KEY.strip() if settings.SUPABASE_SERVICE_ROLE_KEY else None
+
+    def supabase_configured(self) -> bool:
+        return bool(self.supabase_url and self.supabase_key and "placeholder" not in self.supabase_key)
 
     def save_document_file(self, case_id: str, doc_id: str, file_name: str, file_bytes: bytes) -> str:
         """
-        Saves document bytes securely to storage.
+        Saves document bytes durably and returns the relative storage_path.
         Sanitizes filenames to prevent path traversal.
-        Returns the relative storage_path.
+
+        Fail-closed rules (ADR-0003):
+        - Supabase configured: the upload succeeds there, or StorageUnavailableError is raised.
+          Nothing is written to local disk as a silent substitute.
+        - Supabase not configured: local disk in development only; production raises.
         """
         clean_file_name = sanitize_filename(file_name)
         clean_case_id = re.sub(r"[^A-Za-z0-9_-]", "_", case_id)
         clean_doc_id = re.sub(r"[^A-Za-z0-9_-]", "_", doc_id)
         relative_path = f"cases/{clean_case_id}/{clean_doc_id}_{clean_file_name}"
 
-        # If Supabase credentials are configured, upload to Supabase Storage
-        if self.supabase_url and self.supabase_key and "placeholder" not in self.supabase_key:
+        if self.supabase_configured():
+            import httpx
+            headers = {
+                "Authorization": f"Bearer {self.supabase_key}",
+                "apikey": self.supabase_key,
+            }
+            upload_url = f"{self.supabase_url}/storage/v1/object/{self.bucket_name}/{relative_path}"
             try:
-                import httpx
-                headers = {
-                    "Authorization": f"Bearer {self.supabase_key}",
-                    "apikey": self.supabase_key,
-                }
-                upload_url = f"{self.supabase_url}/storage/v1/object/{self.bucket_name}/{relative_path}"
-                with httpx.Client(timeout=10.0) as client:
+                with httpx.Client(timeout=30.0) as client:
                     resp = client.post(upload_url, headers=headers, content=file_bytes)
-                    if resp.status_code in [200, 201]:
-                        logger.info(f"[StorageService] Successfully uploaded to Supabase: {relative_path}")
-                        return relative_path
             except Exception as e:
-                logger.warning(f"[StorageService] Supabase upload failed, falling back to local disk: {e}")
+                logger.error(f"[StorageService] Supabase upload error for {relative_path}: {e}")
+                raise StorageUnavailableError("Document storage is unreachable. The document was not saved.") from e
+            if resp.status_code in (200, 201):
+                logger.info(f"[StorageService] Uploaded to Supabase: {relative_path}")
+                return relative_path
+            logger.error(f"[StorageService] Supabase rejected upload for {relative_path}: HTTP {resp.status_code}")
+            raise StorageUnavailableError(
+                f"Document storage rejected the upload (HTTP {resp.status_code}). The document was not saved."
+            )
 
-        # Local secure disk storage fallback
+        if settings.is_production:
+            raise StorageUnavailableError("Document storage is not configured on the server. The document was not saved.")
+
+        logger.warning("[StorageService] Supabase storage not configured; saving to local disk (development only).")
         dest_dir = (LOCAL_STORAGE_DIR / "cases" / clean_case_id).resolve()
         if not dest_dir.is_relative_to(LOCAL_STORAGE_DIR):
             raise ValueError("Invalid storage directory path")
@@ -81,7 +106,7 @@ class StorageService:
             logger.warning(f"[StorageService] Local read failed or invalid path '{storage_path}': {e}")
 
         # If stored in Supabase Storage
-        if self.supabase_url and self.supabase_key and "placeholder" not in self.supabase_key:
+        if self.supabase_configured():
             try:
                 import httpx
                 download_url = f"{self.supabase_url}/storage/v1/object/authenticated/{self.bucket_name}/{storage_path}"
@@ -109,7 +134,7 @@ class StorageService:
         except Exception as e:
             logger.warning(f"[StorageService] Local delete failed for '{storage_path}': {e}")
 
-        if self.supabase_url and self.supabase_key and "placeholder" not in self.supabase_key:
+        if self.supabase_configured():
             try:
                 import httpx
                 headers = {

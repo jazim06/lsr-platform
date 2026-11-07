@@ -31,14 +31,16 @@ def serialize_finding(f: ScrutinyFindingModel) -> FindingResponse:
         severity=f.severity,
         description=f.description,
         sourceDocId=f.source_doc_id or "doc-general",
-        sourceDocName=f.source_doc_name or "Property Dossier",
+        sourceDocName=f.source_doc_name or "Not linked to a document",
         pageNumber=f.page_number,
-        evidenceSnippet=f.evidence_snippet or f.description,
+        # Evidence is a quote from the document or nothing; never the description restated (ADR-0001).
+        evidenceSnippet=f.evidence_snippet or "",
         aiConfidence=f.ai_confidence,
         lawyerDecision=f.lawyer_decision,
         lawyerNotes=f.lawyer_notes,
         suggestedQueryText=f.suggested_query_text,
         isAiGenerated=f.is_ai_generated,
+        detectionSource=f.detection_source or "legacy",
         reviewedAt=f.reviewed_at.isoformat() if f.reviewed_at else None,
     )
 
@@ -118,6 +120,7 @@ def run_ai_scrutiny(
             lawyer_notes=gf.get("lawyer_notes", ""),
             suggested_query_text=gf.get("suggested_query_text"),
             is_ai_generated=True,
+            detection_source=gf.get("detection_source", "rule_engine"),
         )
         db.add(new_f)
         saved_findings.append(new_f)
@@ -175,22 +178,31 @@ def add_custom_finding(
 ):
     case = get_authorized_case(case_id, user.user_id, db)
 
+    # Link only to a document of this same case; anything else (empty, made-up or another
+    # chamber's id) is stored unlinked instead of breaking the foreign key or crossing tenants.
+    linked_doc = None
+    if payload.sourceDocId:
+        linked_doc = db.query(DocumentModel).filter(
+            DocumentModel.id == payload.sourceDocId, DocumentModel.case_id == case.id
+        ).first()
+
     new_f = ScrutinyFindingModel(
         id=f"fnd-{uuid.uuid4().hex[:8]}",
         case_id=case.id,
-        source_doc_id=payload.sourceDocId,
-        source_doc_name=payload.sourceDocName or "Advocate Chamber Inspection",
+        source_doc_id=linked_doc.id if linked_doc else None,
+        source_doc_name=linked_doc.file_name if linked_doc else "Not linked to a document",
         title=payload.title.strip(),
         category=payload.category,
         severity=payload.severity,
         description=payload.description.strip(),
         page_number=payload.pageNumber,
-        evidence_snippet=payload.evidenceSnippet or payload.description,
+        evidence_snippet=payload.evidenceSnippet or "",
         ai_confidence=payload.aiConfidence,
         lawyer_decision=payload.lawyerDecision,
         lawyer_notes=payload.lawyerNotes or "",
         suggested_query_text=payload.suggestedQueryText,
         is_ai_generated=False,
+        detection_source="advocate",
         reviewed_at=datetime.now(timezone.utc),
     )
     db.add(new_f)

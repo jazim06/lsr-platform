@@ -1,6 +1,9 @@
 import io
-from typing import Dict, Any, List
-from reportlab.lib.pagesizes import letter
+from datetime import datetime, timezone
+from typing import Dict, Any, List, Optional
+from xml.sax.saxutils import escape
+
+from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import (
@@ -12,99 +15,142 @@ from reportlab.platypus import (
     HRFlowable,
 )
 
+OPINION_PENDING = "Opinion Pending"
+
+# One fixed wording per outcome the advocate can select (ADR-0001, source 2).
+# The system never writes a conclusion the advocate did not choose.
+_OPINION_CONCLUSIONS: Dict[str, str] = {
+    "Clear and Marketable Title": (
+        "I am of the opinion that the title to the Schedule Property is clear and marketable, "
+        "and that a valid equitable mortgage can be created in favour of {bank} by deposit of the original title deeds."
+    ),
+    "Clear with Pre-Disbursement Conditions": (
+        "Subject to strict compliance with the pre-disbursement conditions stated in this report, I am of the opinion "
+        "that the title to the Schedule Property is clear and marketable, and that a valid equitable mortgage can be "
+        "created in favour of {bank} by deposit of the original title deeds."
+    ),
+    "Defective Title - Unfit for Mortgage": (
+        "For the reasons stated in this report, I am of the opinion that the title to the Schedule Property is "
+        "defective, and the property is not fit for creation of a mortgage in favour of {bank}."
+    ),
+    "Awaiting Critical Query Resolution": (
+        "My opinion on the title to the Schedule Property is withheld until the queries raised with {bank} are "
+        "resolved. This report is not a title clearance."
+    ),
+    OPINION_PENDING: "No legal opinion has been recorded yet. This draft is not a title opinion.",
+}
+
+NOT_WRITTEN = "[Not yet written by the advocate]"
+NONE_RECORDED = "[None recorded by the advocate]"
+
+
+def opinion_conclusion(outcome: Optional[str], bank_name: Optional[str]) -> str:
+    """Returns the fixed conclusion wording for the selected outcome. Unknown outcomes are treated as pending."""
+    template = _OPINION_CONCLUSIONS.get(outcome or "", _OPINION_CONCLUSIONS[OPINION_PENDING])
+    return template.format(bank=(bank_name or "").strip() or "the Bank")
+
+
+def _p(text: Optional[str]) -> str:
+    """Escapes advocate/user text for ReportLab's mini-markup and keeps line breaks."""
+    return escape(text or "").replace("\n", "<br/>")
+
 
 class ReportService:
+    @staticmethod
+    def _styles() -> Dict[str, ParagraphStyle]:
+        styles = getSampleStyleSheet()
+        return {
+            "title": ParagraphStyle("DocTitle", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=15,
+                                    leading=19, textColor=colors.HexColor("#10233F"), alignment=1),
+            "subtitle": ParagraphStyle("DocSubtitle", parent=styles["Normal"], fontName="Helvetica", fontSize=9.5,
+                                       leading=13, textColor=colors.HexColor("#475569"), alignment=1),
+            "h1": ParagraphStyle("Heading1", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=10.5,
+                                 leading=14, textColor=colors.HexColor("#10233F"), spaceBefore=10, spaceAfter=4),
+            "body": ParagraphStyle("Body", parent=styles["Normal"], fontName="Helvetica", fontSize=9, leading=13,
+                                   textColor=colors.HexColor("#1E293B")),
+            "muted": ParagraphStyle("Muted", parent=styles["Normal"], fontName="Helvetica-Oblique", fontSize=9,
+                                    leading=13, textColor=colors.HexColor("#64748B")),
+            "label": ParagraphStyle("BoldLabel", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=9,
+                                    leading=13, textColor=colors.HexColor("#10233F")),
+        }
+
+    @staticmethod
+    def _letterhead(elements: list, st: Dict[str, ParagraphStyle], chamber_name: str, advocate_name: str,
+                    enrollment: str, chamber_address: str) -> None:
+        # Letterhead comes only from the chamber profile; nothing is hardcoded (R-01).
+        heading = (chamber_name or advocate_name or "").strip()
+        if heading:
+            elements.append(Paragraph(_p(heading.upper()), st["title"]))
+        lines = [f"<b>{_p(advocate_name)}</b>" if advocate_name else ""]
+        if enrollment:
+            lines.append(f"Enrolment No.: {_p(enrollment)}")
+        if chamber_address:
+            lines.append(_p(chamber_address))
+        text = "<br/>".join(line for line in lines if line)
+        if text:
+            elements.append(Paragraph(text, st["subtitle"]))
+        elements.append(Spacer(1, 8))
+        elements.append(HRFlowable(width="100%", thickness=1.5, color=colors.HexColor("#10233F"),
+                                   spaceBefore=4, spaceAfter=10))
+
+    @staticmethod
+    def _section_text(elements: list, st: Dict[str, ParagraphStyle], text: Optional[str]) -> None:
+        if text and text.strip():
+            elements.append(Paragraph(_p(text.strip()), st["body"]))
+        else:
+            elements.append(Paragraph(NOT_WRITTEN, st["muted"]))
+
+    @staticmethod
+    def _section_list(elements: list, st: Dict[str, ParagraphStyle], items: Optional[List[str]]) -> None:
+        clean = [i for i in (items or []) if i and str(i).strip()]
+        if not clean:
+            elements.append(Paragraph(NONE_RECORDED, st["muted"]))
+            return
+        for idx, item in enumerate(clean):
+            elements.append(Paragraph(f"{idx + 1}. {_p(str(item).strip())}", st["body"]))
+            elements.append(Spacer(1, 3))
+
     @staticmethod
     def generate_lsr_pdf_bytes(
         report_data: Dict[str, Any],
         case_data: Dict[str, Any],
         documents: List[Dict[str, Any]],
     ) -> bytes:
-        """
-        Generates an official, print-ready PDF binary of the Legal Scrutiny Report (LSR).
-        """
+        """Renders the Legal Scrutiny Report exactly as the advocate wrote and chose it (ADR-0001)."""
         buffer = io.BytesIO()
-        doc = SimpleDocTemplate(
-            buffer,
-            pagesize=letter,
-            rightMargin=40,
-            leftMargin=40,
-            topMargin=40,
-            bottomMargin=40,
+        doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=40, leftMargin=40, topMargin=40, bottomMargin=40)
+        st = ReportService._styles()
+        elements: list = []
+
+        advocate_name = report_data.get("advocateName") or ""
+        ReportService._letterhead(
+            elements, st,
+            chamber_name=report_data.get("chamberName") or "",
+            advocate_name=advocate_name,
+            enrollment=report_data.get("barEnrollmentNumber") or "",
+            chamber_address=report_data.get("chamberAddress") or "",
         )
 
-        styles = getSampleStyleSheet()
-        title_style = ParagraphStyle(
-            "DocTitle",
-            parent=styles["Normal"],
-            fontName="Helvetica-Bold",
-            fontSize=16,
-            leading=20,
-            textColor=colors.HexColor("#10233F"),
-            alignment=1,
-        )
-        subtitle_style = ParagraphStyle(
-            "DocSubtitle",
-            parent=styles["Normal"],
-            fontName="Helvetica",
-            fontSize=10,
-            leading=14,
-            textColor=colors.HexColor("#475569"),
-            alignment=1,
-        )
-        h1_style = ParagraphStyle(
-            "Heading1",
-            parent=styles["Normal"],
-            fontName="Helvetica-Bold",
-            fontSize=11,
-            leading=15,
-            textColor=colors.HexColor("#10233F"),
-            spaceBefore=12,
-            spaceAfter=4,
-        )
-        body_style = ParagraphStyle(
-            "Body",
-            parent=styles["Normal"],
-            fontName="Helvetica",
-            fontSize=9,
-            leading=13,
-            textColor=colors.HexColor("#1E293B"),
-        )
-        bold_label = ParagraphStyle(
-            "BoldLabel",
-            parent=styles["Normal"],
-            fontName="Helvetica-Bold",
-            fontSize=9,
-            leading=13,
-            textColor=colors.HexColor("#10233F"),
-        )
-
-        elements = []
-
-        # 1. Chamber Letterhead
-        elements.append(Paragraph("CHAMBER OF ADVOCATES & LEGAL CONSULTANTS", title_style))
-        elements.append(Paragraph(
-            f"<b>{report_data.get('advocateName', 'Empaneled Advocate')}</b><br/>"
-            f"Bar Council Enrollment: {report_data.get('barEnrollmentNumber', 'Enrolled Advocate')}<br/>"
-            f"{report_data.get('chamberAddress', 'High Court of Judicature')}",
-            subtitle_style,
-        ))
-        elements.append(Spacer(1, 10))
-        elements.append(HRFlowable(width="100%", thickness=1.5, color=colors.HexColor("#10233F"), spaceBefore=4, spaceAfter=10))
-
-        # 2. Report Header Box
-        elements.append(Paragraph("LEGAL SCRUTINY REPORT (TITLE OPINION)", title_style))
+        elements.append(Paragraph("LEGAL SCRUTINY REPORT (TITLE OPINION)", st["title"]))
+        if not report_data.get("isSigned"):
+            elements.append(Paragraph("DRAFT — not approved by the advocate. Not for submission to the bank.",
+                                      st["subtitle"]))
         elements.append(Spacer(1, 8))
 
+        borrower = case_data.get("borrower_name") or ""
+        if case_data.get("co_borrower_name"):
+            borrower = f"{borrower} & {case_data.get('co_borrower_name')}"
+        outcome = report_data.get("opinionOutcome") or OPINION_PENDING
         meta_data = [
-            [Paragraph("Report Ref:", bold_label), Paragraph(report_data.get("reportRefNumber", "LSR/2026/01"), body_style),
-             Paragraph("Date:", bold_label), Paragraph(str(report_data.get("reportDate", "2026-10-26")), body_style)],
-            [Paragraph("Borrower:", bold_label), Paragraph(f"{case_data.get('borrower_name')} {('& ' + case_data.get('co_borrower_name')) if case_data.get('co_borrower_name') else ''}", body_style),
-             Paragraph("Bank:", bold_label), Paragraph(f"{case_data.get('bank_name')} - {case_data.get('branch')}", body_style)],
-            [Paragraph("Loan Amount:", bold_label), Paragraph(case_data.get("loan_amount", ""), body_style),
-             Paragraph("Opinion:", bold_label), Paragraph(f"<b>{report_data.get('opinionOutcome', 'Clear')}</b>", body_style)],
+            [Paragraph("Report Ref:", st["label"]), Paragraph(_p(report_data.get("reportRefNumber")), st["body"]),
+             Paragraph("Date:", st["label"]), Paragraph(_p(str(report_data.get("reportDate") or "")), st["body"])],
+            [Paragraph("Borrower:", st["label"]), Paragraph(_p(borrower), st["body"]),
+             Paragraph("Bank:", st["label"]),
+             Paragraph(_p(f"{case_data.get('bank_name') or ''} - {case_data.get('branch') or ''}"), st["body"])],
+            [Paragraph("Loan Amount:", st["label"]), Paragraph(_p(case_data.get("loan_amount")), st["body"]),
+             Paragraph("Opinion:", st["label"]), Paragraph(f"<b>{_p(outcome)}</b>", st["body"])],
         ]
-        meta_table = Table(meta_data, colWidths=[80, 180, 70, 190])
+        meta_table = Table(meta_data, colWidths=[75, 185, 60, 195])
         meta_table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
             ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
@@ -113,30 +159,36 @@ class ReportService:
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         elements.append(meta_table)
-        elements.append(Spacer(1, 12))
-
-        # 3. Schedule of Property
-        elements.append(Paragraph("1. SCHEDULE PROPERTY PARTICULARS", h1_style))
-        prop_text = (
-            f"<b>Address:</b> {case_data.get('property_address')}<br/>"
-            f"<b>Survey / Site No:</b> {case_data.get('survey_number')} | <b>Khata:</b> {case_data.get('khata_number', 'N/A')}<br/>"
-            f"<b>Boundaries:</b> North: {case_data.get('boundary_north')} | South: {case_data.get('boundary_south')} | "
-            f"East: {case_data.get('boundary_east')} | West: {case_data.get('boundary_west')}"
-        )
-        elements.append(Paragraph(prop_text, body_style))
         elements.append(Spacer(1, 10))
 
-        # 4. Ingested Documents List
-        elements.append(Paragraph("2. DOCUMENTS INSPECTED & SCRUTINIZED", h1_style))
-        doc_rows = [[Paragraph("Sl", bold_label), Paragraph("Document Title", bold_label), Paragraph("Type", bold_label), Paragraph("Date / Reg No", bold_label)]]
+        # 1. Schedule property — facts entered at intake.
+        elements.append(Paragraph("1. SCHEDULE PROPERTY PARTICULARS", st["h1"]))
+        elements.append(Paragraph(
+            f"<b>Address:</b> {_p(case_data.get('property_address'))}<br/>"
+            f"<b>Survey No.:</b> {_p(case_data.get('survey_number'))} | "
+            f"<b>Patta / Khata No.:</b> {_p(case_data.get('khata_number') or 'Not entered')}<br/>"
+            f"<b>Boundaries:</b> North: {_p(case_data.get('boundary_north'))} | "
+            f"South: {_p(case_data.get('boundary_south'))} | East: {_p(case_data.get('boundary_east'))} | "
+            f"West: {_p(case_data.get('boundary_west'))}",
+            st["body"],
+        ))
+
+        # 2. Documents examined — values as read; unknowns say so instead of guessing.
+        elements.append(Paragraph("2. DOCUMENTS EXAMINED", st["h1"]))
+        doc_rows = [[Paragraph("Sl", st["label"]), Paragraph("Document", st["label"]),
+                     Paragraph("Type", st["label"]), Paragraph("Date / Doc No.", st["label"])]]
         for idx, d in enumerate(documents):
             doc_rows.append([
-                Paragraph(str(idx + 1), body_style),
-                Paragraph(d.get("file_name", ""), body_style),
-                Paragraph(d.get("doc_type", ""), body_style),
-                Paragraph(f"{d.get('doc_date', 'N/A')}<br/>{d.get('registration_number', '')}", body_style),
+                Paragraph(str(idx + 1), st["body"]),
+                Paragraph(_p(d.get("file_name")), st["body"]),
+                Paragraph(_p(d.get("doc_type")), st["body"]),
+                Paragraph(f"{_p(d.get('doc_date') or 'Date not detected')}<br/>"
+                          f"{_p(d.get('registration_number') or 'Doc No. not detected')}", st["body"]),
             ])
-        doc_table = Table(doc_rows, colWidths=[25, 230, 135, 130])
+        if len(doc_rows) == 1:
+            doc_rows.append([Paragraph("-", st["body"]), Paragraph("No documents uploaded", st["muted"]),
+                             Paragraph("", st["body"]), Paragraph("", st["body"])])
+        doc_table = Table(doc_rows, colWidths=[25, 225, 135, 130])
         doc_table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EDF2F7")),
             ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
@@ -144,37 +196,124 @@ class ReportService:
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         elements.append(doc_table)
-        elements.append(Spacer(1, 10))
 
-        # 5. Devolution of Title (30-Year Chain)
-        elements.append(Paragraph("3. 30-YEAR CHAIN & DEVOLUTION OF TITLE", h1_style))
-        chain_narrative = report_data.get("chainOfTitleNarrative") or "30-year title trace established from original parent link deeds."
-        elements.append(Paragraph(chain_narrative, body_style))
-        elements.append(Spacer(1, 10))
+        # 3–7. Everything the advocate writes, printed as written.
+        elements.append(Paragraph("3. FLOW OF TITLE", st["h1"]))
+        ReportService._section_text(elements, st, report_data.get("chainOfTitleNarrative"))
 
-        # 6. Pre-Disbursement Conditions
-        elements.append(Paragraph("4. PRE-DISBURSEMENT CONDITIONS (TO BE SATISFIED BY BANK)", h1_style))
-        conditions = report_data.get("preDisbursementConditions") or []
-        for idx, cond in enumerate(conditions):
-            elements.append(Paragraph(f"• <b>Condition {idx + 1}:</b> {cond}", body_style))
-            elements.append(Spacer(1, 3))
-        elements.append(Spacer(1, 10))
+        elements.append(Paragraph("4. ENCUMBRANCE AND REVENUE RECORDS", st["h1"]))
+        elements.append(Paragraph("<b>Encumbrance:</b>", st["body"]))
+        ReportService._section_text(elements, st, report_data.get("encumbranceVerificationNotes"))
+        elements.append(Spacer(1, 4))
+        elements.append(Paragraph("<b>Revenue records:</b>", st["body"]))
+        ReportService._section_text(elements, st, report_data.get("revenueRecordsNotes"))
 
-        # 7. Final Legal Opinion & Signature Block
-        elements.append(Paragraph("5. FINAL LEGAL OPINION", h1_style))
-        opinion_text = (
-            f"Subject to strict compliance with the Pre-Disbursement Conditions outlined hereinabove, I am of the professional opinion that "
-            f"the title to the Schedule Property is <b>{report_data.get('opinionOutcome', 'Clear with Pre-Disbursement Conditions')}</b> "
-            f"and is valid, marketable, and eligible for creation of an equitable mortgage in favor of {case_data.get('bank_name')}."
+        elements.append(Paragraph("5. PRE-DISBURSEMENT CONDITIONS", st["h1"]))
+        ReportService._section_list(elements, st, report_data.get("preDisbursementConditions"))
+
+        elements.append(Paragraph("6. POST-DISBURSEMENT CONDITIONS", st["h1"]))
+        ReportService._section_list(elements, st, report_data.get("postDisbursementConditions"))
+
+        elements.append(Paragraph("7. GENERAL OBSERVATIONS", st["h1"]))
+        ReportService._section_text(elements, st, report_data.get("generalObservations"))
+
+        # 8. Opinion — the fixed wording for the outcome the advocate selected.
+        elements.append(Paragraph("8. LEGAL OPINION", st["h1"]))
+        elements.append(Paragraph(_p(opinion_conclusion(outcome, case_data.get("bank_name"))), st["body"]))
+        elements.append(Spacer(1, 18))
+
+        ReportService._signature_block(elements, st, report_data, advocate_name)
+
+        doc.build(elements)
+        buffer.seek(0)
+        return buffer.getvalue()
+
+    @staticmethod
+    def _signature_block(elements: list, st: Dict[str, ParagraphStyle], report_data: Dict[str, Any],
+                         advocate_name: str) -> None:
+        # Approval is an advocate action recorded in the system; it is not a digital signature (R-10).
+        if report_data.get("isSigned"):
+            signed_at = report_data.get("signedAt") or ""
+            elements.append(Paragraph(f"<b>Approved for issue by the advocate on {_p(signed_at[:10])}.</b>",
+                                      st["label"]))
+        else:
+            elements.append(Paragraph("<b>Status:</b> Draft — awaiting the advocate's approval.", st["label"]))
+        elements.append(Spacer(1, 22))
+        elements.append(Paragraph("Signature: ______________________________", st["body"]))
+        if advocate_name:
+            elements.append(Paragraph(_p(advocate_name), st["body"]))
+        if report_data.get("barEnrollmentNumber"):
+            elements.append(Paragraph(f"Enrolment No.: {_p(report_data.get('barEnrollmentNumber'))}", st["body"]))
+        elements.append(Paragraph("Place: ______________________", st["body"]))
+
+    @staticmethod
+    def generate_query_letter_pdf_bytes(
+        letter_data: Dict[str, Any],
+        case_data: Dict[str, Any],
+        queries: List[Dict[str, Any]],
+    ) -> bytes:
+        """
+        Renders the requisition letter to the bank. Callers must pass only queries the advocate
+        approved; each query is printed with its approved wording (ADR-0002).
+        """
+        buffer = io.BytesIO()
+        doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=45, leftMargin=45, topMargin=40, bottomMargin=40)
+        st = ReportService._styles()
+        elements: list = []
+
+        advocate_name = letter_data.get("advocateName") or ""
+        ReportService._letterhead(
+            elements, st,
+            chamber_name=letter_data.get("chamberName") or "",
+            advocate_name=advocate_name,
+            enrollment=letter_data.get("barEnrollmentNumber") or "",
+            chamber_address=letter_data.get("chamberAddress") or "",
         )
-        elements.append(Paragraph(opinion_text, body_style))
-        elements.append(Spacer(1, 20))
 
-        # Signature
-        sign_status = "DIGITALLY SIGNED & CERTIFIED" if report_data.get("isSigned") else "DRAFT REPORT - AWAITING FINAL ADVOCATE SIGN-OFF"
-        elements.append(Paragraph(f"<b>Status:</b> {sign_status}", bold_label))
-        elements.append(Paragraph(f"<b>Empaneled Advocate:</b> {report_data.get('advocateName', 'Empaneled Advocate')}", body_style))
-        elements.append(Paragraph(f"<b>Chamber:</b> {report_data.get('chamberAddress', 'High Court of Judicature')}", body_style))
+        today = datetime.now(timezone.utc).strftime("%d-%m-%Y")
+        elements.append(Paragraph(f"Date: {today}", st["body"]))
+        elements.append(Spacer(1, 8))
+        elements.append(Paragraph(
+            f"To<br/>The Branch Manager<br/>{_p(case_data.get('bank_name'))}<br/>{_p(case_data.get('branch'))}",
+            st["body"],
+        ))
+        elements.append(Spacer(1, 10))
+        borrower = case_data.get("borrower_name") or ""
+        if case_data.get("co_borrower_name"):
+            borrower = f"{borrower} & {case_data.get('co_borrower_name')}"
+        elements.append(Paragraph(
+            f"<b>Sub:</b> Legal scrutiny of title documents — requirements — Borrower: {_p(borrower)} — "
+            f"Property: {_p(case_data.get('property_address'))}, Survey No. {_p(case_data.get('survey_number'))} "
+            f"— Our ref: {_p(case_data.get('case_number'))}",
+            st["body"],
+        ))
+        elements.append(Spacer(1, 10))
+        elements.append(Paragraph("Sir / Madam,", st["body"]))
+        elements.append(Spacer(1, 6))
+        elements.append(Paragraph(
+            "On scrutiny of the documents furnished in the above matter, the following documents / "
+            "clarifications are required to proceed further:", st["body"]))
+        elements.append(Spacer(1, 8))
+
+        for idx, q in enumerate(queries):
+            elements.append(Paragraph(
+                f"<b>{idx + 1}. {_p(q.get('title'))}</b> <font color='#64748B'>[{_p(q.get('query_code'))}]</font>",
+                st["body"]))
+            elements.append(Paragraph(_p(q.get("approved_text")), st["body"]))
+            elements.append(Spacer(1, 6))
+
+        elements.append(Spacer(1, 6))
+        elements.append(Paragraph(
+            "Kindly obtain the above from the borrower and forward the same to us to enable us to complete "
+            "the scrutiny.", st["body"]))
+        elements.append(Spacer(1, 22))
+        elements.append(Paragraph("Yours faithfully,", st["body"]))
+        elements.append(Spacer(1, 22))
+        elements.append(Paragraph("Signature: ______________________________", st["body"]))
+        if advocate_name:
+            elements.append(Paragraph(_p(advocate_name), st["body"]))
+        if letter_data.get("barEnrollmentNumber"):
+            elements.append(Paragraph(f"Enrolment No.: {_p(letter_data.get('barEnrollmentNumber'))}", st["body"]))
 
         doc.build(elements)
         buffer.seek(0)

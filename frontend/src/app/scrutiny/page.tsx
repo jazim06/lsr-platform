@@ -146,7 +146,7 @@ export default function MainScrutinyPage() {
                 <option value="All">All Severity Levels</option>
                 <option value="critical">Has Critical Flags</option>
                 <option value="warning">Has Warning Flags</option>
-                <option value="clean">Clear Title Verified</option>
+                <option value="clean">No Open Flags</option>
               </select>
             </div>
           </div>

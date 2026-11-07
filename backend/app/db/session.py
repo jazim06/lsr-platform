@@ -56,6 +56,18 @@ elif raw_db_url.startswith("postgresql") or raw_db_url.startswith("postgres"):
 else:
     raise ValueError(f"Unsupported database scheme in DATABASE_URL: {raw_db_url[:20]}...")
 
+
+def assert_database_allowed_for_environment(db_type: str, app_env: str) -> None:
+    """Production must never run on a throwaway SQLite file (ADR-0003)."""
+    if app_env == "production" and db_type != "postgresql":
+        raise RuntimeError(
+            "APP_ENV=production requires a PostgreSQL DATABASE_URL. "
+            "Refusing to start on SQLite, which would lose data on every restart."
+        )
+
+
+assert_database_allowed_for_environment(DB_TYPE, settings.APP_ENV)
+
 engine_kwargs = {
     "connect_args": connect_args,
     "pool_pre_ping": True,

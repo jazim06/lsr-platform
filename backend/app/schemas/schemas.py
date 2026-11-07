@@ -125,8 +125,12 @@ FindingCategory = Literal[
     "Name Variation / Identity",
     "Encumbrance / Charge",
     "Tax / Revenue Default",
-    "Stamp Duty & Registration"
+    "Stamp Duty & Registration",
+    "Other Observation",
 ]
+
+# Where a finding came from (P0-04): shown to the advocate so rule checks never pose as AI.
+DetectionSource = Literal["gemini", "rule_engine", "advocate", "legacy"]
 
 FindingSeverity = Literal["critical", "warning", "info"]
 LawyerDecision = Literal["pending", "accepted", "dismissed", "modified"]
@@ -170,6 +174,7 @@ class FindingResponse(BaseModel):
     lawyerNotes: str
     suggestedQueryText: Optional[str] = None
     isAiGenerated: bool = True
+    detectionSource: str = "legacy"
     reviewedAt: Optional[str] = None
 
 
@@ -183,8 +188,11 @@ class QueryCreate(BaseModel):
     linkedFindingTitle: Optional[str] = None
 
 
+QueryStatus = Literal["Draft", "Approved", "Sent to Bank", "Resolved", "Waived"]
+
+
 class QueryUpdate(BaseModel):
-    status: Optional[str] = None
+    status: Optional[QueryStatus] = None
     lawyerApprovedText: Optional[str] = None
     draftText: Optional[str] = None
     responseNotes: Optional[str] = None
@@ -208,8 +216,17 @@ class QueryResponse(BaseModel):
 # ------------------------------------------------------------------------------
 # LSR Report Schemas
 # ------------------------------------------------------------------------------
+OpinionOutcome = Literal[
+    "Opinion Pending",
+    "Clear and Marketable Title",
+    "Clear with Pre-Disbursement Conditions",
+    "Defective Title - Unfit for Mortgage",
+    "Awaiting Critical Query Resolution",
+]
+
+
 class ReportUpdate(BaseModel):
-    opinionOutcome: Optional[str] = None
+    opinionOutcome: Optional[OpinionOutcome] = None
     chainOfTitleNarrative: Optional[str] = None
     encumbranceVerificationNotes: Optional[str] = None
     revenueRecordsNotes: Optional[str] = None
@@ -223,8 +240,11 @@ class ReportResponse(BaseModel):
     reportRefNumber: str
     reportDate: str
     opinionOutcome: str
-    advocateName: str = "Empaneled Advocate"
+    # Fixed wording for the outcome the advocate selected (ADR-0001, source 2). Single source for UI and PDF.
+    opinionConclusion: str = ""
+    advocateName: str = ""
     barEnrollmentNumber: Optional[str] = None
+    chamberName: Optional[str] = None
     chamberAddress: Optional[str] = None
     propertyDescription: str
     boundariesSummary: str

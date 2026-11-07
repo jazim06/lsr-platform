@@ -8,6 +8,7 @@ import {
   IconEyeOff,
   IconCheckCircle,
 } from "@/components/icons";
+import { supabase } from "@/lib/supabase";
 
 export default function ResetPasswordPage() {
   const [password, setPassword] = useState("");
@@ -17,12 +18,14 @@ export default function ResetPasswordPage() {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  // Updates the password through Supabase using the recovery session from the email link
+  // (it used to only simulate success; P0-11).
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
     if (password.length < 8) {
-      setError("Password must be at least 8 characters in length for bank scrutiny security compliance.");
+      setError("Password must be at least 8 characters long.");
       return;
     }
 
@@ -32,10 +35,19 @@ export default function ResetPasswordPage() {
     }
 
     setLoading(true);
-    setTimeout(() => {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) {
       setLoading(false);
-      setSuccess(true);
-    }, 600);
+      setError("Open this page from the reset link in your email. If the link has expired, request a new one.");
+      return;
+    }
+    const { error: updateError } = await supabase.auth.updateUser({ password });
+    setLoading(false);
+    if (updateError) {
+      setError(updateError.message);
+      return;
+    }
+    setSuccess(true);
   };
 
   return (

@@ -92,7 +92,11 @@ export type FindingCategory =
   | "Name Variation / Identity"
   | "Encumbrance / Charge"
   | "Tax / Revenue Default"
-  | "Stamp Duty & Registration";
+  | "Stamp Duty & Registration"
+  | "Other Observation";
+
+/** Which engine produced a finding (P0-04). Rule checks must never look like AI output. */
+export type DetectionSource = "gemini" | "rule_engine" | "advocate" | "legacy";
 
 export type LawyerDecision = "pending" | "accepted" | "dismissed" | "modified";
 
@@ -114,6 +118,7 @@ export interface ScrutinyFinding {
   suggestedQueryText?: string;
   reviewedAt?: string;
   isAiGenerated?: boolean;
+  detectionSource?: DetectionSource;
   isRealDocEvidence?: boolean;
 }
 
@@ -135,6 +140,7 @@ export interface CaseQuery {
 }
 
 export type LegalOpinionOutcome =
+  | "Opinion Pending"
   | "Clear and Marketable Title"
   | "Clear with Pre-Disbursement Conditions"
   | "Defective Title - Unfit for Mortgage"
@@ -145,8 +151,11 @@ export interface LSRReportData {
   reportRefNumber: string;
   reportDate: string;
   opinionOutcome: LegalOpinionOutcome;
+  /** Fixed wording for the selected outcome, from the API (single source with the PDF). */
+  opinionConclusion?: string;
   advocateName: string;
   barEnrollmentNumber: string;
+  chamberName?: string;
   chamberAddress: string;
   propertyDescription: string;
   boundariesSummary: string;

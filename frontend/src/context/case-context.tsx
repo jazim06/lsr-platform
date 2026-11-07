@@ -494,34 +494,24 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
 
   const updateFindingDecision = async (findingId: string, decision: LawyerDecision, lawyerNotes?: string) => {
     const targetFinding = findings.find((f) => f.id === findingId);
-    const updated = findings.map((f) => {
-      if (f.id === findingId) {
-        return {
-          ...f,
-          lawyerDecision: decision,
-          lawyerNotes: lawyerNotes !== undefined ? lawyerNotes : f.lawyerNotes,
-          reviewedAt: new Date().toISOString(),
-        };
-      }
-      return f;
-    });
+    if (!backendOnline) {
+      addToast("Decision Not Saved", "The server is not reachable.", "warning");
+      return;
+    }
+    const res = await updateFindingDecisionOnBackend(findingId, decision, lawyerNotes);
+    if (!res.success || !res.data) {
+      addToast("Decision Not Saved", res.error || "The server refused the change.", "warning");
+      return;
+    }
+    const saved = res.data;
+    const updated = findings.map((f) => (f.id === findingId ? saved : f));
     setFindings(updated);
     saveState("lsr_findings", updated);
 
-    if (backendOnline) {
-      await updateFindingDecisionOnBackend(findingId, decision, lawyerNotes).catch(() => {});
-    }
-
+    // The server adds the report condition for accepted findings. Reload instead of writing the
+    // report from the browser, which could overwrite it with stale or invented content.
     if (decision === "accepted" && targetFinding) {
-      const existingReport = getReportByCaseId(targetFinding.caseId);
-      if (existingReport && !existingReport.isSigned) {
-        const conditionText = `Advocate Condition: Resolution of ${targetFinding.title} as per Bank Requisition.`;
-        if (!existingReport.preDisbursementConditions.includes(conditionText)) {
-          updateReportData(targetFinding.caseId, {
-            preDisbursementConditions: [...existingReport.preDisbursementConditions, conditionText],
-          });
-        }
-      }
+      await loadCaseDetails(targetFinding.caseId);
     }
 
     addToast("Decision Saved", `Flag marked as ${decision.toUpperCase()}.`, "info");
@@ -542,16 +532,8 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    const newFinding: ScrutinyFinding = {
-      ...finding,
-      id: `fnd-${Date.now()}`,
-      caseId: resolvedId,
-      reviewedAt: new Date().toISOString(),
-    };
-    const updated = [newFinding, ...findings];
-    setFindings(updated);
-    saveState("lsr_findings", updated);
-    addToast("Finding Recorded", "Advocate scrutiny observation added.", "success");
+    // No local-only findings: they looked saved but were lost on reload.
+    addToast("Finding Not Saved", "The server is not reachable or refused the finding.", "warning");
   };
 
   const triggerScrutinyAnalysis = async (caseId: string) => {
@@ -573,7 +555,19 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
         setFindings(merged);
         saveState("lsr_findings", merged);
         updateCaseStatus(resolvedId, "Scrutiny Review");
-        addToast("AI Scrutiny Complete", "Real legal scrutiny completed via Gemini & Legal Rule Engine.", "success");
+        // Say which engine actually ran (P0-04): rule checks must never be presented as AI review.
+        const pending = serverFindings.filter((f) => f.lawyerDecision === "pending");
+        const fromAi = pending.filter((f) => f.detectionSource === "gemini").length;
+        const fromRules = pending.filter((f) => f.detectionSource === "rule_engine").length;
+        if (fromAi === 0 && fromRules > 0) {
+          addToast(
+            "AI Unavailable — Rule Checks Only",
+            "The AI engine did not respond, so only basic rule checks ran. Review the documents yourself before relying on these results.",
+            "warning"
+          );
+        } else {
+          addToast("Scrutiny Complete", `${fromAi} AI flag(s) to review. Every flag is a draft until you accept it.`, "success");
+        }
         return;
       } else if (res.error) {
         addToast("Scrutiny Service Error", res.error, "warning");
@@ -600,62 +594,57 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
   ) => {
     const targetCase = getCaseById(caseId);
     const resolvedId = targetCase?.id || caseId;
-    const count = queries.filter((q) => q.caseId === resolvedId || q.caseId === caseId).length + 1;
-    const now = new Date().toISOString();
 
-    if (backendOnline) {
-      const res = await createQueryOnBackend(resolvedId, queryData);
-      if (res.success && res.data) {
-        const updated = [res.data, ...queries];
-        setQueries(updated);
-        saveState("lsr_queries", updated);
-        addToast("Requisition Drafted", `Query ${res.data.queryCode} created and saved to database.`, "success");
-        return;
-      }
+    // Queries exist only on the server, as drafts; no local copy with pre-approved text (ADR-0002).
+    if (!backendOnline) {
+      addToast("Query Not Created", "The server is not reachable, so the query was not created.", "warning");
+      return;
     }
+    const res = await createQueryOnBackend(resolvedId, queryData);
+    if (res.success && res.data) {
+      const updated = [res.data, ...queries];
+      setQueries(updated);
+      saveState("lsr_queries", updated);
+      addToast("Query Drafted", `${res.data.queryCode} saved as a draft. Approve it before it can go to the bank.`, "success");
+      return;
+    }
+    addToast("Query Not Created", res.error || "The query could not be created.", "warning");
+  };
 
-    const newQuery: CaseQuery = {
-      id: `qry-${Date.now()}`,
-      caseId: resolvedId,
-      queryCode: `REQ/ADV/2026/${String(count).padStart(2, "0")}`,
-      title: queryData.title,
-      draftText: queryData.draftText,
-      lawyerApprovedText: queryData.draftText,
-      linkedFindingId: queryData.linkedFindingId,
-      linkedFindingTitle: queryData.linkedFindingTitle,
-      status: "Draft",
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    const updated = [newQuery, ...queries];
+  /** Applies a server-confirmed query; the UI never shows a status the server refused. */
+  const replaceQuery = (saved: CaseQuery) => {
+    const updated = queries.map((q) => (q.id === saved.id ? saved : q));
     setQueries(updated);
     saveState("lsr_queries", updated);
-    addToast("Requisition Drafted", `Query ${newQuery.queryCode} created from finding.`, "success");
   };
 
   const updateQueryStatus = async (queryId: string, status: QueryStatus) => {
-    const now = new Date().toISOString();
-    const updated = queries.map((q) => (q.id === queryId ? { ...q, status, updatedAt: now } : q));
-    setQueries(updated);
-    saveState("lsr_queries", updated);
-    if (backendOnline) {
-      await updateQueryOnBackend(queryId, { status }).catch(() => {});
+    if (!backendOnline) {
+      addToast("Status Not Changed", "The server is not reachable.", "warning");
+      return;
     }
-    addToast("Query Status Updated", `Requisition marked as ${status}.`, "info");
+    const res = await updateQueryOnBackend(queryId, { status });
+    if (res.success && res.data) {
+      replaceQuery(res.data);
+      addToast("Query Updated", `Marked as ${res.data.status}.`, "info");
+      return;
+    }
+    addToast("Status Not Changed", res.error || "The server refused the change.", "warning");
   };
 
+  /** Approves a query with this exact wording; the approved wording is what the bank letter prints. */
   const updateQueryText = async (queryId: string, approvedText: string) => {
-    const now = new Date().toISOString();
-    const updated = queries.map((q) =>
-      q.id === queryId ? { ...q, lawyerApprovedText: approvedText, status: "Approved" as QueryStatus, updatedAt: now } : q
-    );
-    setQueries(updated);
-    saveState("lsr_queries", updated);
-    if (backendOnline) {
-      await updateQueryOnBackend(queryId, { lawyerApprovedText: approvedText, status: "Approved" }).catch(() => {});
+    if (!backendOnline) {
+      addToast("Not Approved", "The server is not reachable.", "warning");
+      return;
     }
-    addToast("Requisition Approved", "Advocate-approved text saved.", "success");
+    const res = await updateQueryOnBackend(queryId, { lawyerApprovedText: approvedText, status: "Approved" });
+    if (res.success && res.data) {
+      replaceQuery(res.data);
+      addToast("Query Approved", "This wording is approved and will appear in the bank letter.", "success");
+      return;
+    }
+    addToast("Not Approved", res.error || "The server refused the approval.", "warning");
   };
 
   const deleteQuery = async (queryId: string) => {
@@ -672,124 +661,79 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
     const targetCase = getCaseById(caseId);
     const resolvedId = targetCase?.id || caseId;
 
-    if (reports[resolvedId]) return reports[resolvedId];
-    if (reports[caseId]) return reports[caseId];
+    // Only reports loaded from the server. Never a locally invented draft (ADR-0001).
+    return reports[resolvedId] || reports[caseId];
+  };
 
-    const c = targetCase;
-    if (!c) return undefined;
-
-    const draft: LSRReportData = {
-      caseId: resolvedId,
-      reportRefNumber: `LSR/${c.bankName.substring(0, 3).toUpperCase()}/2026/${c.id.split("-")[2] || "001"}`,
-      reportDate: new Date().toISOString().split("T")[0],
-      opinionOutcome: "Clear with Pre-Disbursement Conditions",
-      advocateName: userProfile.name,
-      barEnrollmentNumber: userProfile.barEnrollmentNumber,
-      chamberAddress: userProfile.chamberName + ", " + userProfile.address,
-      propertyDescription: `${c.propertyType} situated at ${c.propertyAddress}, bearing Survey No. ${c.surveyNumber}.`,
-      boundariesSummary: `North: ${c.boundaries.north}; South: ${c.boundaries.south}; East: ${c.boundaries.east}; West: ${c.boundaries.west}.`,
-      chainOfTitleNarrative: `1. Title devolution scrutinized for subject property at ${c.propertyAddress}.\n2. Devolution of title traces ownership from prior vendors down to present applicant ${c.borrowerName}.\n3. Devolution has been verified against submitted primary and parent link conveyances.`,
-      encumbranceVerificationNotes: "Encumbrance Certificate search reports evaluated. No prior registered statutory attachments noted for computerized search period.",
-      revenueRecordsNotes: `Khata No. ${c.khataNumber || "Registered"} verified with municipal records.`,
-      preDisbursementConditions: [
-        "Deposit of original registered Title Deed and link mother deeds with the bank.",
-        "Execution and registration of Memorandum of Deposit of Title Deeds (MODTD).",
-      ],
-      postDisbursementConditions: [
-        "Submission of latest property tax paid receipts.",
-        "Submission of registered MODTD receipt / Index II.",
-      ],
-      generalObservations: "Title is found to be satisfactory subject to advocate requisitions.",
-      isSigned: false,
-    };
-    return draft;
+  const storeReport = (resolvedId: string, caseId: string, saved: LSRReportData) => {
+    const newReports = { ...reports, [resolvedId]: saved, [caseId]: saved };
+    setReports(newReports);
+    saveState("lsr_reports", newReports);
   };
 
   const updateReportData = async (caseId: string, data: Partial<LSRReportData>) => {
     const targetCase = getCaseById(caseId);
     const resolvedId = targetCase?.id || caseId;
     const existing = getReportByCaseId(resolvedId);
-    if (!existing) return;
-
-    if (existing.isSigned) {
-      addToast("Report Locked", "This report is digitally signed. Click 'Amend Report' to make changes.", "warning");
+    if (!existing) {
+      addToast("Report Not Loaded", "Reload the case before editing the report.", "warning");
       return;
     }
 
-    const updated = { ...existing, ...data };
-    const newReports = { ...reports, [resolvedId]: updated, [caseId]: updated };
-    setReports(newReports);
-    saveState("lsr_reports", newReports);
-
-    if (backendOnline) {
-      const res = await updateReportOnBackend(resolvedId, data);
-      if (!res.success && res.error) {
-        addToast("Report Save Error", res.error, "warning");
-        return;
-      }
+    if (existing.isSigned) {
+      addToast("Report Locked", "This report is approved. Click 'Amend Report' to make changes.", "warning");
+      return;
     }
-    addToast("Report Saved", "Legal Scrutiny Report updated in database.", "success");
+
+    if (!backendOnline) {
+      addToast("Report Not Saved", "The server is not reachable, so your changes were not saved.", "warning");
+      return;
+    }
+    // Show only what the server saved (it also returns the conclusion for the chosen opinion).
+    const res = await updateReportOnBackend(resolvedId, data);
+    if (!res.success || !res.data) {
+      addToast("Report Not Saved", res.error || "The server refused the change.", "warning");
+      return;
+    }
+    storeReport(resolvedId, caseId, res.data);
+    addToast("Report Saved", "Legal Scrutiny Report saved.", "success");
   };
 
   const signReport = async (caseId: string) => {
     const targetCase = getCaseById(caseId);
     const resolvedId = targetCase?.id || caseId;
-    const existing = getReportByCaseId(resolvedId);
-    if (!existing) return;
 
-    if (backendOnline) {
-      const res = await signReportOnBackend(resolvedId);
-      if (res.success && res.data) {
-        const newReports = { ...reports, [resolvedId]: res.data, [caseId]: res.data };
-        setReports(newReports);
-        saveState("lsr_reports", newReports);
-        updateCaseStatus(resolvedId, "Completed");
-        addToast("LSR Signed", "Legal Scrutiny Report formally signed and approved by Advocate.", "success");
-        return;
-      }
+    // Approval happens only on the server, which enforces the sign gate (ADR-0002). No local fallback.
+    if (!backendOnline) {
+      addToast("Report Not Approved", "The server is not reachable.", "warning");
+      return;
     }
-
-    const updated: LSRReportData = {
-      ...existing,
-      isSigned: true,
-      signedAt: new Date().toISOString(),
-    };
-    const newReports = { ...reports, [resolvedId]: updated, [caseId]: updated };
-    setReports(newReports);
-    saveState("lsr_reports", newReports);
-    updateCaseStatus(resolvedId, "Completed");
-    addToast("LSR Signed", "Legal Scrutiny Report signed.", "success");
+    const res = await signReportOnBackend(resolvedId);
+    if (res.success && res.data) {
+      storeReport(resolvedId, caseId, res.data);
+      updateCaseStatus(resolvedId, "Completed");
+      addToast("Report Approved", "The report is approved for issue and locked. Use 'Amend Report' to change it.", "success");
+      return;
+    }
+    addToast("Report Not Approved", res.error || "The server refused to approve the report.", "warning");
   };
 
   const amendReport = async (caseId: string) => {
     const targetCase = getCaseById(caseId);
     const resolvedId = targetCase?.id || caseId;
 
-    if (backendOnline) {
-      const res = await amendReportOnBackend(resolvedId);
-      if (res.success && res.data) {
-        const newReports = { ...reports, [resolvedId]: res.data, [caseId]: res.data };
-        setReports(newReports);
-        saveState("lsr_reports", newReports);
-        updateCaseStatus(resolvedId, "Scrutiny Review");
-        addToast("Report Unlocked", "Report unlocked for advocate revision.", "info");
-        return;
-      }
+    if (!backendOnline) {
+      addToast("Report Not Unlocked", "The server is not reachable.", "warning");
+      return;
     }
-
-    const existing = getReportByCaseId(resolvedId);
-    if (existing) {
-      const updated: LSRReportData = {
-        ...existing,
-        isSigned: false,
-        signedAt: undefined,
-      };
-      const newReports = { ...reports, [resolvedId]: updated, [caseId]: updated };
-      setReports(newReports);
-      saveState("lsr_reports", newReports);
+    const res = await amendReportOnBackend(resolvedId);
+    if (res.success && res.data) {
+      storeReport(resolvedId, caseId, res.data);
       updateCaseStatus(resolvedId, "Scrutiny Review");
-      addToast("Report Unlocked", "Report unlocked for revision.", "info");
+      addToast("Report Unlocked", "Report unlocked for advocate revision.", "info");
+      return;
     }
+    addToast("Report Not Unlocked", res.error || "The server refused to unlock the report.", "warning");
   };
 
   const updateUserProfile = (profile: Partial<UserProfile>) => {
@@ -799,7 +743,7 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
 
   const updateTemplate = (templateId: string, updates: Partial<ScrutinyRuleTemplate>) => {
     setTemplates((prev) => prev.map((t) => (t.id === templateId ? { ...t, ...updates } : t)));
-    addToast("Template Saved", "Bank scrutiny rules template updated.", "success");
+    addToast("Preview Updated", "Template changed for this session only. It is not saved and not used by scrutiny yet.", "info");
   };
 
   const markNotificationRead = (id: string) => {

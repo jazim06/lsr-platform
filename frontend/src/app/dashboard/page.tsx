@@ -627,7 +627,7 @@ export default function DashboardPage() {
                               ) : (
                                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-teal-50 text-teal-800 border border-teal-200/70">
                                   <IconCheckCircle className="w-3.5 h-3.5 text-teal-600" />
-                                  <span>Clean Title Verified</span>
+                                  <span>No Open Flags</span>
                                 </span>
                               )}
                               <p className="text-[10px] text-slate-400 font-medium">
@@ -732,7 +732,7 @@ export default function DashboardPage() {
                           ) : (
                             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700">
                               <IconCheckCircle className="w-3.5 h-3.5 text-teal-600" />
-                              <span>Clean Title Verified</span>
+                              <span>No Open Flags</span>
                             </span>
                           )}
                           <span className="text-[10px] font-bold text-slate-500">Step {wf.stepNum} of 6</span>

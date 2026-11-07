@@ -80,13 +80,14 @@ def register_advocate(payload: DevRegisterRequest):
             action_link = data.get("action_link")
             user = data.get("user", {})
 
-            logger.info(f"[Auth] Registered new advocate {payload.email}. Confirmation link generated: {action_link}")
+            # Never log the link: it lets anyone holding it confirm the account (ADR-0003).
+            logger.info("[Auth] Registered new advocate account (user id %s).", user.get("id"))
 
             return DevRegisterResponse(
                 success=True,
                 message="Chamber account created. Please verify your email using the confirmation link.",
                 requiresEmailConfirmation=True,
-                confirmationLink=action_link if settings.APP_ENV == "development" or settings.DEBUG else None,
+                confirmationLink=action_link if settings.is_development else None,
                 userId=user.get("id"),
             )
     except HTTPException:

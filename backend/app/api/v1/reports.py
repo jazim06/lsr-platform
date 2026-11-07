@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.db.session import get_db
 from app.db.models import CaseModel, LSRReportModel, DocumentModel, ProfileModel
 from app.schemas.schemas import ReportResponse, ReportUpdate
-from app.services.report_service import report_service
+from app.services.report_service import report_service, opinion_conclusion, OPINION_PENDING
 from app.core.security import get_current_user_stub, AuthenticatedUser
 
 router = APIRouter(tags=["Reports"])
@@ -35,24 +35,28 @@ def serialize_report(r: LSRReportModel, case: CaseModel) -> ReportResponse:
     lawyer = case.lawyer
     advocate_name = lawyer.full_name if lawyer else ""
     bar_enrollment = lawyer.bar_enrollment_number if lawyer else ""
+    chamber_name = lawyer.chamber_name if lawyer else ""
     chamber_addr = lawyer.chamber_address if lawyer else ""
 
+    # Unwritten sections stay empty: no invented narratives (ADR-0001).
     return ReportResponse(
         caseId=case.id,
         reportRefNumber=r.report_ref_number,
         reportDate=r.report_date,
         opinionOutcome=r.opinion_outcome,
+        opinionConclusion=opinion_conclusion(r.opinion_outcome, case.bank_name),
         advocateName=advocate_name,
         barEnrollmentNumber=bar_enrollment,
+        chamberName=chamber_name,
         chamberAddress=chamber_addr,
         propertyDescription=prop_desc,
         boundariesSummary=boundaries,
-        chainOfTitleNarrative=r.chain_of_title_narrative or "Devolution of title verified across registered deeds.",
-        encumbranceVerificationNotes=r.encumbrance_verification_notes or "Continuous 30-year Form 15 search inspected.",
-        revenueRecordsNotes=r.revenue_records_notes or "Municipal Khata extract and tax paid receipts inspected.",
+        chainOfTitleNarrative=r.chain_of_title_narrative or "",
+        encumbranceVerificationNotes=r.encumbrance_verification_notes or "",
+        revenueRecordsNotes=r.revenue_records_notes or "",
         preDisbursementConditions=r.pre_disbursement_conditions or [],
         postDisbursementConditions=r.post_disbursement_conditions or [],
-        generalObservations=r.general_observations or "Title is marketable subject to compliance with conditions.",
+        generalObservations=r.general_observations or "",
         isSigned=r.is_signed,
         signedAt=r.signed_at.isoformat() if r.signed_at else None,
     )
@@ -147,6 +151,18 @@ def sign_case_report(
     if not report:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report draft not found")
 
+    # Sign gate (ADR-0002): the advocate must have chosen an opinion and written the flow of title.
+    if (report.opinion_outcome or OPINION_PENDING) == OPINION_PENDING:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Choose a legal opinion before approving the report.",
+        )
+    if not (report.chain_of_title_narrative or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Write the flow-of-title narrative before approving the report.",
+        )
+
     report.is_signed = True
     report.signed_at = datetime.now(timezone.utc)
     case.status = "Completed"
@@ -207,20 +223,22 @@ def export_case_report_pdf(
     }
 
     lawyer = case.lawyer
-    advocate_name = lawyer.full_name if lawyer else ""
-    bar_enrollment = lawyer.bar_enrollment_number if lawyer else ""
-    chamber_addr = lawyer.chamber_address if lawyer else ""
-
     report_dict = {
         "reportRefNumber": report.report_ref_number,
         "reportDate": report.report_date,
         "opinionOutcome": report.opinion_outcome,
-        "advocateName": advocate_name,
-        "barEnrollmentNumber": bar_enrollment,
-        "chamberAddress": chamber_addr,
+        "advocateName": lawyer.full_name if lawyer else "",
+        "barEnrollmentNumber": lawyer.bar_enrollment_number if lawyer else "",
+        "chamberName": lawyer.chamber_name if lawyer else "",
+        "chamberAddress": lawyer.chamber_address if lawyer else "",
         "chainOfTitleNarrative": report.chain_of_title_narrative,
+        "encumbranceVerificationNotes": report.encumbrance_verification_notes,
+        "revenueRecordsNotes": report.revenue_records_notes,
         "preDisbursementConditions": report.pre_disbursement_conditions,
+        "postDisbursementConditions": report.post_disbursement_conditions,
+        "generalObservations": report.general_observations,
         "isSigned": report.is_signed,
+        "signedAt": report.signed_at.isoformat() if report.signed_at else None,
     }
 
     docs = db.query(DocumentModel).filter(DocumentModel.case_id == case.id).all()

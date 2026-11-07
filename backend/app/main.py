@@ -20,6 +20,9 @@ async def lifespan(app: FastAPI):
         logger.info(f"[{settings.APP_NAME}] Database initialized successfully.")
     except Exception as e:
         logger.error(f"[{settings.APP_NAME}] Database initialization error: {e}")
+        # Fail closed in production: a backend without its database must not accept traffic (ADR-0003).
+        if settings.is_production:
+            raise
 
     logger.info(f"[{settings.APP_NAME}] Starting up in {settings.APP_ENV} mode...")
     yield

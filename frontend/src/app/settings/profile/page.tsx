@@ -130,7 +130,7 @@ function ProfileForm({ initial }: ProfileFormProps) {
           </div>
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-[#16805D]/10 text-[#16805D] border border-[#16805D]/20 self-start sm:self-auto">
             <IconShield className="w-3.5 h-3.5" />
-            <span>Identity Verified</span>
+            <span>Printed on your reports</span>
           </span>
         </div>
 

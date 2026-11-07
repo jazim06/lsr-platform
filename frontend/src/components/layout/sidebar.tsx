@@ -54,7 +54,7 @@ export function Sidebar({
   ];
 
   const adminLinks = [
-    { name: "Activity & Audit", href: "/activity", icon: IconClock, badge: null },
+    { name: "Recent Activity", href: "/activity", icon: IconClock, badge: null },
     { name: "Team Management", href: "/settings/team", icon: IconUsers, badge: null },
     { name: "Firm Settings", href: "/settings/templates", icon: IconSettings, badge: null },
   ];

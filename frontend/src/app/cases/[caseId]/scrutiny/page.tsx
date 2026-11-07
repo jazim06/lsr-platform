@@ -21,7 +21,7 @@ import {
   IconExternalLink,
   IconAlertTriangle,
 } from "@/components/icons";
-import { formatFileUrl, fetchDocumentPagesFromBackend } from "@/lib/api";
+import { fetchAuthenticatedBlobUrl, fetchDocumentPagesFromBackend } from "@/lib/api";
 
 function CaseScrutinyContent() {
   const params = useParams();
@@ -98,6 +98,24 @@ function CaseScrutinyContent() {
     }
   }, [findings, selectedFindingId]);
 
+  // P0-04: pending machine flags that all came from rule checks mean the AI did not run.
+  const pendingMachine = findings.filter((f) => f.lawyerDecision === "pending" && f.detectionSource !== "advocate");
+  const rulesOnly =
+    pendingMachine.length > 0 && pendingMachine.every((f) => f.detectionSource === "rule_engine");
+
+  const sourceLabel = (f: ScrutinyFinding) => {
+    switch (f.detectionSource) {
+      case "gemini":
+        return "AI flag (draft)";
+      case "rule_engine":
+        return "Rule check";
+      case "advocate":
+        return "Advocate note";
+      default:
+        return f.isAiGenerated === false ? "Advocate note" : "Earlier flag (source not recorded)";
+    }
+  };
+
   const filteredFindings = findings.filter((f) => {
     const matchSev = severityFilter === "all" || f.severity === severityFilter;
     const matchDec = decisionFilter === "all" || f.lawyerDecision === decisionFilter;
@@ -133,8 +151,7 @@ function CaseScrutinyContent() {
 
   const handleRunAiAnalysis = async () => {
     setAnalyzing(true);
-    addToast("Scrutiny Engine Started", "Extracting clauses and verifying 30-year chain...", "info");
-    await new Promise((r) => setTimeout(r, 1200));
+    addToast("Scrutiny Started", "Running document checks. Results are drafts for your review.", "info");
     await triggerScrutinyAnalysis(caseId);
     setAnalyzing(false);
     if (findings.length > 0) {
@@ -154,10 +171,11 @@ function CaseScrutinyContent() {
       category: manualCategory,
       severity: manualSeverity,
       description: manualDesc,
-      sourceDocId: sourceDoc?.id || "doc-manual",
-      sourceDocName: sourceDoc?.fileName || "Advocate_Inspection.pdf",
+      sourceDocId: sourceDoc?.id || "",
+      sourceDocName: sourceDoc?.fileName || "Not linked to a document",
       pageNumber: Number(manualPage) || 1,
-      evidenceSnippet: manualSnippet || manualDesc,
+      // Evidence is a quote or nothing; the description is not evidence (ADR-0001).
+      evidenceSnippet: manualSnippet,
       aiConfidence: 1.0,
       lawyerDecision: "accepted",
       lawyerNotes: "Manually recorded by Empaneled Advocate.",
@@ -229,36 +247,19 @@ function CaseScrutinyContent() {
       setPdfLoading(true);
       setPdfError(null);
 
-      try {
-        const cleanUrl = formatFileUrl(activeDocument.fileUrl) || activeDocument.fileUrl;
-        const authUrl =
-          cleanUrl +
-          (session?.access_token && !cleanUrl.includes("token=")
-            ? (cleanUrl.includes("?") ? "&" : "?") + "token=" + session.access_token
-            : "");
-
-        const headers: Record<string, string> = {};
-        if (session?.access_token) {
-          headers["Authorization"] = `Bearer ${session.access_token}`;
-        }
-
-        const res = await fetch(authUrl, { headers });
-        if (!res.ok) {
-          throw new Error(`Failed to load document stream (HTTP ${res.status})`);
-        }
-
-        const blob = await res.blob();
-        if (isMounted) {
-          objectUrl = URL.createObjectURL(blob);
-          setPdfBlobUrl(objectUrl);
-          setPdfLoading(false);
-        }
-      } catch (err: unknown) {
-        if (isMounted) {
-          setPdfError(err instanceof Error ? err.message : "Failed to stream document content");
-          setPdfLoading(false);
-        }
+      // Fetched with the Authorization header and shown via a blob: URL; no token in the URL (ADR-0003).
+      const res = await fetchAuthenticatedBlobUrl(activeDocument.fileUrl);
+      if (!isMounted) {
+        if (res.data) URL.revokeObjectURL(res.data);
+        return;
       }
+      if (res.success && res.data) {
+        objectUrl = res.data;
+        setPdfBlobUrl(objectUrl);
+      } else {
+        setPdfError(res.error || "Failed to load the document");
+      }
+      setPdfLoading(false);
     }
 
     loadPdfBlob();
@@ -429,6 +430,12 @@ function CaseScrutinyContent() {
 
             {/* Scrollable Findings Cards */}
             <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-[#F7F9FC]">
+              {rulesOnly && (
+                <div className="p-3 rounded-xl border border-amber-300 bg-amber-50 text-[11px] text-amber-950 leading-relaxed">
+                  <strong>AI analysis was unavailable.</strong> The flags below come from basic rule checks only
+                  (EC period, missing documents, one boundary). Review the documents yourself before relying on them.
+                </div>
+              )}
               {filteredFindings.length === 0 ? (
                 <div className="p-12 text-center space-y-3 bg-white rounded-2xl border border-[#E3E9F2]">
                   <IconShield className="w-8 h-8 text-[#66758A]/50 mx-auto" />
@@ -511,20 +518,33 @@ function CaseScrutinyContent() {
                         <div className="flex items-center justify-between text-[10px] font-bold text-amber-900">
                           <span className="flex items-center gap-1">
                             <IconFileText className="w-3.5 h-3.5 text-amber-700" />
-                            <span>Cited in: {finding.sourceDocName}</span>
+                            <span>
+                              {finding.sourceDocId && finding.sourceDocId !== "doc-general"
+                                ? `Cited in: ${finding.sourceDocName}`
+                                : "Not linked to a document page"}
+                            </span>
                           </span>
-                          <span className="font-mono bg-amber-100 px-1.5 py-0.5 rounded border border-amber-300">
-                            Page {finding.pageNumber}
-                          </span>
+                          {finding.sourceDocId && finding.sourceDocId !== "doc-general" && (
+                            <span className="font-mono bg-amber-100 px-1.5 py-0.5 rounded border border-amber-300">
+                              Page {finding.pageNumber}
+                            </span>
+                          )}
                         </div>
-                        <blockquote className="text-[11px] text-amber-950 font-serif italic border-l-2 border-amber-400 pl-2 leading-relaxed">
-                          &ldquo;{finding.evidenceSnippet}&rdquo;
-                        </blockquote>
+                        {finding.evidenceSnippet ? (
+                          <blockquote className="text-[11px] text-amber-950 font-serif italic border-l-2 border-amber-400 pl-2 leading-relaxed">
+                            &ldquo;{finding.evidenceSnippet}&rdquo;
+                          </blockquote>
+                        ) : (
+                          <p className="text-[11px] text-[#66758A] italic pl-2">
+                            No quote from the documents: this flag is about something missing or not found in the text.
+                          </p>
+                        )}
                         <div className="text-[10px] text-[#66758A] flex items-center justify-between pt-1 font-sans">
-                          <span className="text-[#2457C5] font-semibold">
-                            {finding.isAiGenerated !== false ? "AI Grounded Title Finding" : "Advocate Document Note"}
-                          </span>
-                          <span>Confidence: {Math.round(finding.aiConfidence * 100)}%</span>
+                          <span className="text-[#2457C5] font-semibold">{sourceLabel(finding)}</span>
+                          {/* Only the AI produces a probability; rule checks and advocate notes have none (P0-04). */}
+                          {finding.detectionSource === "gemini" && (
+                            <span>AI confidence: {Math.round(finding.aiConfidence * 100)}%</span>
+                          )}
                         </div>
                       </div>
 
@@ -650,14 +670,9 @@ function CaseScrutinyContent() {
 
               {/* View Switcher Tabs & Pop Out External Link */}
               <div className="flex items-center gap-2">
-                {activeDocument?.fileUrl && (
+                {pdfBlobUrl && (
                   <a
-                    href={
-                      formatFileUrl(activeDocument.fileUrl) +
-                      (session?.access_token && !activeDocument.fileUrl.includes("token=")
-                        ? (activeDocument.fileUrl.includes("?") ? "&" : "?") + "token=" + session.access_token
-                        : "")
-                    }
+                    href={pdfBlobUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="p-1.5 rounded-lg border border-[#E3E9F2] bg-white text-[#66758A] hover:text-[#16325C] hover:bg-[#F7F9FC] text-[11px] font-medium flex items-center gap-1 transition-colors"
@@ -740,16 +755,6 @@ function CaseScrutinyContent() {
                       <h4 className="font-bold text-sm text-[#16325C]">Document Stream Unavailable</h4>
                       <p className="text-xs text-[#66758A] mt-1">{pdfError}</p>
                     </div>
-                    {activeDocument?.fileUrl && (
-                      <a
-                        href={formatFileUrl(activeDocument.fileUrl)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3.5 py-1.5 rounded-lg bg-[#2457C5] text-white text-xs font-semibold hover:bg-[#1B449C] transition-colors"
-                      >
-                        Download / View Document
-                      </a>
-                    )}
                   </div>
                 ) : (
                   <div className="h-full min-h-[480px] flex flex-col items-center justify-center p-6 text-center bg-white rounded-xl border border-[#E3E9F2] space-y-2">
@@ -886,8 +891,11 @@ function CaseScrutinyContent() {
                       <option value="Chain of Title Break">Chain of Title Break</option>
                       <option value="Missing Mandatory Document">Missing Mandatory Document</option>
                       <option value="Boundary Mismatch">Boundary Mismatch</option>
+                      <option value="Name Variation / Identity">Name Variation / Identity</option>
                       <option value="Encumbrance / Charge">Encumbrance / Charge</option>
                       <option value="Tax / Revenue Default">Tax / Revenue Default</option>
+                      <option value="Stamp Duty & Registration">Stamp Duty &amp; Registration</option>
+                      <option value="Other Observation">Other Observation</option>
                     </select>
                   </div>
 

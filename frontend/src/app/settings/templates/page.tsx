@@ -64,6 +64,13 @@ export default function SettingsTemplatesPage() {
           </div>
         </div>
 
+        {/* P0-11: be explicit that these settings have no effect yet (Phase 1 moves them to the server). */}
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+          <strong>Preview only — not used by scrutiny yet.</strong> These checklists are samples. The document checks do
+          not read them, and changes here are lost when you reload the page. Bank-specific checklists for Tamil Nadu are
+          being prepared with you.
+        </div>
+
         {/* Settings Navigation Tabs */}
         <div className="flex border-b border-[#E3E9F2] text-xs font-semibold space-x-6 overflow-x-auto pb-px">
           <Link
