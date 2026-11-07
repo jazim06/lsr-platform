@@ -8,12 +8,20 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - OCR evaluation harness `backend/eval/` with 15 public TN sample documents (kept outside the repo), 5 answer keys, and a sample downloader. Baseline: RapidOCR reads 0% of Tamil terms; Tesseract `tam+eng` reads 65%. (P1-02)
 - `gemini` engine in the OCR evaluation (`--engines gemini`, `--gemini-model`, `--only`). Gemini 3.5 Flash reads 97% of Tamil terms but invents values in blurred fields (R-39). (P1-03)
 
+### Added
+- Tamil + English OCR (Tesseract, built into PyMuPDF) for scanned pages, and optional Gemini OCR (`OCR_CLOUD_ENGINE=gemini`, off by default) with Tesseract kept as the cross-check. Scans are read in the background (`Extracting Text`); the API reports `readMethod` per document and `ocrEngine` per page. `python -m app.tools.fetch_tessdata` installs the models. (P1-04)
+
 ### Fixed
+- The documents page no longer invents document records (random registration numbers, page counts, "Review Ready") when an upload fails; it shows each document's real reading status. (P1-04, R-40)
+- Garbled Tamil text layers are OCR'd instead of kept; good Tamil text layers are no longer destroyed by OCR. (P1-04, R-02)
 - AI scrutiny never ran: the Gemini timeout was 15 ms (google-genai uses milliseconds). It now uses a real timeout, retries on 503/429, falls back to `GEMINI_FALLBACK_MODELS`, and keeps a total time budget. Findings record the model used. (P1-11, R-38)
 - Landing page and case overview no longer claim verified citations, certified reports or digital sign-off; an empty Khata number no longer shows "Registered". (P1-01, R-35)
 - The EC rule reads Tamil search periods ("<date> (முதல்) <date> வரை"), including OCR-garbled ones. (P1-05, R-37)
 
 ### Developer setup
+- **Before deploying:** apply `supabase/migrations/20261107_phase1_ocr_provenance.sql`. Local SQLite: add the two `document_pages` columns or delete `backend/lsr_local.db`.
+- Run `python -m app.tools.fetch_tessdata` once (the Docker image does it at build). New settings: `TESSDATA_DIR`, `OCR_TESSERACT_LANGS`, `OCR_CLOUD_ENGINE`, `OCR_CLOUD_TIMEOUT_SECONDS`.
+- `.dockerignore` files keep secrets, local data and `node_modules` out of images. (R-41)
 - New backend settings: `GEMINI_FALLBACK_MODELS` (default `gemini-3.5-flash`), `GEMINI_TIMEOUT_SECONDS` (45), `GEMINI_TOTAL_BUDGET_SECONDS` (100), `GEMINI_RETRIES` (2).
 - `pip install --prefer-binary` (Intel Macs otherwise compile PyMuPDF from source); `backend/.env.example` has safe local defaults.
 

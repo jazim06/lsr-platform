@@ -62,12 +62,40 @@ Findings:
 - Decide on: Tamil term recall on the eval set (target ≥ 90% of answer-key terms), EC-period accuracy, seconds per page, cost per case, and data handling.
 - Record the decision and numbers in ADR-0004.
 
-### [ ] P1-04 Fix the extraction path (R-02, R-36)
+### [x] P1-04 Fix the extraction path (R-02, R-36, R-40)
 
-- The text-layer check counts Tamil letters, not just `a-zA-Z0-9`. A page with a good text layer is never replaced by OCR.
-- OCR renders at 300 DPI and uses the engine chosen in P1-03.
-- Page confidence must mean something. Until a Tamil-capable engine is in production, OCR'd pages are labelled "scanned — Tamil not read yet" instead of showing RapidOCR's score.
-- Tests: Tamil text-layer PDF kept intact (R-02 repro); Tamil scan produces Tamil text; no confidence shown for an engine that cannot read the page's script.
+- **Change, backend:**
+  - **Text-layer check** counts all letters, Tamil included, so a good text layer is never replaced by OCR. A *garbled* layer (a PDF that shows Tamil but extracts "தȟǛநாȅ", i.e. Latin-Extended or private-use characters, or words mixing Tamil and Latin) is OCR'd instead of kept.
+  - **OCR engines** (`app/services/ocr_service.py`):
+    - **Tesseract `tam+eng`** (built into PyMuPDF) is the default. It renders A4 scans at about 300 DPI and screenshots at 150 DPI or more, which measured best: 72% of Tamil terms against 65%.
+    - **Gemini** reads scans only when `OCR_CLOUD_ENGINE=gemini` (off by default, P1-09). Tesseract's text is then kept in `crosscheck_text`.
+    - **RapidOCR** is only a last resort when the Tamil models are missing, and is labelled "English only".
+  - **Provenance:** every page stores `ocr_engine`; the API returns `readMethod` per document and `ocrEngine`/`crosscheckText` per page. OCR pages carry no confidence (R-36). Document `confidenceScore` is now the share of pages read from the text layer.
+  - **Background reading:** digital PDFs are read during the upload. Scans return at once with status `Extracting Text` and are read after the response. Scrutiny returns 409 while any document is still being read. At startup, documents left half-read by a restart for more than 10 minutes are marked `Failed`.
+  - **Setup:** `python -m app.tools.fetch_tessdata` downloads the checksum-pinned models (tessdata_best 4.1.0); the Dockerfile runs it.
+  - Migration `20261107_phase1_ocr_provenance.sql`. `/health/details` reports the OCR engines.
+- **Change, frontend (R-40):**
+  - The documents page no longer invents document records. On a failed upload it used to add a local document with a random registration number, a random page count, "Review Ready" at 95%, and a success toast. Uploads now go to the server only, and failures show the server's reason.
+  - Removed the registration number, SRO and date fields, which were never saved.
+  - Real status per document (READING… / READ + how it was read / NOT READABLE) replaces the hardcoded "EXTRACTED · Ready". The page refreshes while documents are being read.
+  - "Doc No. not detected" replaces "Unregistered / Draft". The scrutiny viewer names the engine that read each page.
+- **Evidence:**
+  - `tests/test_phase1_ocr_pipeline.py`: 18 tests, two with real Tesseract on shaped Tamil, which skip without the models.
+  - Backend: 152 passed / 2 skipped with the models, 150 passed / 4 skipped without.
+  - Eval, production Tesseract path: 72% of Tamil terms, 82% of Latin, 2/2 EC periods.
+  - End to end (temporary DB): the Tamil EC scan upload returned `Extracting Text`, was read by Tesseract in the background in 21 s, then scrutiny returned 2 Gemini findings.
+  - Frontend: `tsc` clean, ESLint at baseline, `next build` OK.
+- **Not done here:**
+  - Text layers in legacy ASCII Tamil fonts (e.g. Bamini) extract as plausible-looking ASCII and are not detected yet. This needs real samples (P1-10).
+  - There is no "re-read" button for documents read before P1-04.
+
+### [ ] P1-12 Code checks run alongside the AI (R-42)
+
+- **Problem:** the deterministic checks (EC search period P0-03/P1-05, missing documents) run only when Gemini fails. When the AI answers, a short EC is flagged only if the model happens to notice it.
+- **Plan:**
+  - Always run the deterministic checks.
+  - Add their findings, labelled `rule_engine`, next to the AI's.
+  - De-duplicate by category and document.
 
 ### [ ] P1-06 Tamil Nadu document types and vocabulary (R-01)
 
@@ -128,4 +156,5 @@ Record the answer in an ADR.
 
 - 2026-11-07 — Phase opened. Found 15 public TN sample documents and built the evaluation harness (P1-02). Baseline: RapidOCR reads 0% of Tamil terms; Tesseract `tam+eng` reads 65%. Fixed the Tamil EC period (P1-05). Found R-36 (meaningless OCR confidence on Tamil). Removed the landing-page claims (P1-01).
 - 2026-11-07 — Gemini key added. Found R-38 (15 ms timeout: the AI never ran) and fixed it with retries and model fallback (P1-11). Gemini OCR on the public samples: 97% of Tamil terms, but it invents values in blurred fields (R-39); ADR-0004 proposed.
+- 2026-11-07 — P1-04: Tamil-aware and garble-aware text-layer check, Tesseract `tam+eng` as the default OCR (Gemini optional, off), background reading, per-page provenance. Found and fixed R-40 (upload page invented document records) and R-41 (no .dockerignore). Found R-42 (code checks skipped when the AI answers) → P1-12.
 - 2026-11-07 — P1-01, P1-02 and P1-05 merged to `main` at the owner's request; the rest of Phase 1 continues on `phase-1/tamil-nadu-real-data`.
