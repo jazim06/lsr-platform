@@ -42,6 +42,31 @@ class StorageService:
     def supabase_configured(self) -> bool:
         return bool(self.supabase_url and self.supabase_key and "placeholder" not in self.supabase_key)
 
+    def supabase_key_problem(self) -> Optional[str]:
+        """
+        Explains a SUPABASE_SERVICE_ROLE_KEY that cannot work, or returns None. The anon key sits
+        next to the service_role key in the Supabase dashboard and is easily pasted by mistake (R-44).
+        New-format secret keys (sb_secret_...) are not JWTs and are not checked here.
+        """
+        key = self.supabase_key or ""
+        if not key or "placeholder" in key or key.count(".") != 2:
+            return None
+        try:
+            import base64
+            import json
+            part = key.split(".")[1]
+            claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+        except Exception:
+            return None
+        role = claims.get("role")
+        if role != "service_role":
+            return (f"SUPABASE_SERVICE_ROLE_KEY holds a '{role}' key, not the service_role key. "
+                    "Copy the service_role secret from Supabase > Project Settings > API Keys.")
+        ref = claims.get("ref")
+        if ref and self.supabase_url and ref not in self.supabase_url:
+            return f"SUPABASE_SERVICE_ROLE_KEY belongs to project '{ref}', not to SUPABASE_URL."
+        return None
+
     def save_document_file(self, case_id: str, doc_id: str, file_name: str, file_bytes: bytes) -> str:
         """
         Saves document bytes durably and returns the relative storage_path.
@@ -74,8 +99,10 @@ class StorageService:
                 logger.info(f"[StorageService] Uploaded to Supabase: {relative_path}")
                 return relative_path
             logger.error(f"[StorageService] Supabase rejected upload for {relative_path}: HTTP {resp.status_code}")
+            problem = self.supabase_key_problem()
             raise StorageUnavailableError(
                 f"Document storage rejected the upload (HTTP {resp.status_code}). The document was not saved."
+                + (f" Server configuration: {problem}" if problem else "")
             )
 
         if settings.is_production:

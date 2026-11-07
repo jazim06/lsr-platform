@@ -356,8 +356,7 @@ export async function createCaseOnBackend(
     });
 
     if (!res.ok) {
-      const errText = await res.text();
-      return { success: false, error: `Failed to create case: ${errText || res.statusText}` };
+      return { success: false, error: await readErrorDetail(res, `Failed to create case (HTTP ${res.status})`) };
     }
 
     const data: Case = await res.json();

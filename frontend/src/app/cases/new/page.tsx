@@ -62,31 +62,32 @@ export default function NewCasePage() {
 
     try {
       const newCaseId = await addCase({
-        caseNumber: caseNumber.trim() || `LSR/${Date.now().toString().slice(-4)}`,
+        // Blank fields stay blank (R-46); the server numbers the case when no number is given.
+        caseNumber: caseNumber.trim() || undefined,
         borrowerName: borrowerName.trim(),
         coBorrowerName: coBorrowerName.trim() || undefined,
         bankName: bankName.trim(),
-        branch: branch.trim() || "Main Branch",
+        branch: branch.trim(),
         propertyAddress: propertyAddress.trim(),
         propertyType,
         surveyNumber: surveyNumber.trim(),
         khataNumber: khataNumber.trim() || undefined,
         boundaries: {
-          north: boundaryNorth.trim() || "As per deed",
-          south: boundarySouth.trim() || "Road",
-          east: boundaryEast.trim() || "Adjacent Property",
-          west: boundaryWest.trim() || "Adjacent Property",
+          north: boundaryNorth.trim(),
+          south: boundarySouth.trim(),
+          east: boundaryEast.trim(),
+          west: boundaryWest.trim(),
         },
-        loanAmount: loanAmount.trim() || "To be sanctioned",
-        loanType: loanType.trim() || "Housing Loan / Mortgage Scrutiny",
+        loanAmount: loanAmount.trim(),
+        loanType: loanType.trim(),
         status: "Intake",
         assignedLawyer: userProfile.name,
       });
 
       router.push(`/cases/${newCaseId}/documents`);
-    } catch {
+    } catch (err: unknown) {
       setSubmitting(false);
-      setError("Failed to create matter. Please check inputs and try again.");
+      setError(err instanceof Error ? err.message : "The case was not created. Please try again.");
     }
   };
 

@@ -28,6 +28,13 @@ async def lifespan(app: FastAPI):
         if settings.is_production:
             raise
 
+    from app.services.storage_service import storage_service
+    key_problem = storage_service.supabase_key_problem()
+    if key_problem:
+        logger.error(f"[{settings.APP_NAME}] Storage: {key_problem} Uploads will fail until this is fixed.")
+        if settings.is_production:
+            raise RuntimeError(key_problem)  # fail closed (ADR-0003)
+
     from app.services import ocr_service
     ocr = ocr_service.ocr_status()
     if ocr["tesseract"]:

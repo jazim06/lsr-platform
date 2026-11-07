@@ -40,6 +40,7 @@ _OPINION_CONCLUSIONS: Dict[str, str] = {
     OPINION_PENDING: "No legal opinion has been recorded yet. This draft is not a title opinion.",
 }
 
+NOT_ENTERED = "Not entered"
 NOT_WRITTEN = "[Not yet written by the advocate]"
 NONE_RECORDED = "[None recorded by the advocate]"
 
@@ -167,9 +168,11 @@ class ReportService:
             f"<b>Address:</b> {_p(case_data.get('property_address'))}<br/>"
             f"<b>Survey No.:</b> {_p(case_data.get('survey_number'))} | "
             f"<b>Patta / Khata No.:</b> {_p(case_data.get('khata_number') or 'Not entered')}<br/>"
-            f"<b>Boundaries:</b> North: {_p(case_data.get('boundary_north'))} | "
-            f"South: {_p(case_data.get('boundary_south'))} | East: {_p(case_data.get('boundary_east'))} | "
-            f"West: {_p(case_data.get('boundary_west'))}",
+            # Blank boundaries print as "Not entered", never as an invented value (R-46).
+            f"<b>Boundaries:</b> North: {_p(case_data.get('boundary_north') or NOT_ENTERED)} | "
+            f"South: {_p(case_data.get('boundary_south') or NOT_ENTERED)} | "
+            f"East: {_p(case_data.get('boundary_east') or NOT_ENTERED)} | "
+            f"West: {_p(case_data.get('boundary_west') or NOT_ENTERED)}",
             st["body"],
         ))
 

@@ -4,6 +4,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 from app.core.config import settings
 from app.services import ocr_service
+from app.services.storage_service import storage_service
 
 router = APIRouter(tags=["Health"])
 
@@ -20,6 +21,7 @@ class DetailedHealthResponse(HealthResponse):
     tenant_isolation_enforced: bool
     ai_service_configured: bool
     storage_configured: bool
+    storage_key_problem: Optional[str] = None
     ocr_tesseract_available: bool = False
     ocr_cloud_engine: Optional[str] = None
 
@@ -53,6 +55,7 @@ async def get_detailed_health() -> DetailedHealthResponse:
         tenant_isolation_enforced=True,
         ai_service_configured=bool(settings.GEMINI_API_KEY),
         storage_configured=bool(settings.SUPABASE_URL and settings.SUPABASE_SERVICE_ROLE_KEY),
+        storage_key_problem=storage_service.supabase_key_problem(),
         ocr_tesseract_available=ocr_service.tessdata_dir() is not None,
         ocr_cloud_engine=ocr_service.cloud_engine(),
     )
