@@ -66,6 +66,20 @@ export interface ScrutinyResult {
 }
 
 /**
+ * Returns the backend's `detail` message for a failed response (e.g. the sign gate's reason),
+ * falling back to the given text. Lets the UI tell the advocate why an action was refused.
+ */
+async function readErrorDetail(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = await res.json();
+    if (body && typeof body.detail === "string") return body.detail;
+  } catch {
+    // Not JSON; use the fallback
+  }
+  return fallback;
+}
+
+/**
  * Builds HTTP headers for API requests, automatically injecting
  * the authenticated Supabase access token in Authorization: Bearer <token>.
  */
@@ -492,8 +506,7 @@ export async function uploadDocumentToBackend(
     );
 
     if (!res.ok) {
-      const errText = await res.text();
-      return { success: false, error: `Failed to upload document: ${errText || res.statusText}` };
+      return { success: false, error: await readErrorDetail(res, `Failed to upload document (HTTP ${res.status})`) };
     }
 
     const data: CaseDocument = await res.json();
@@ -576,7 +589,7 @@ export async function requestAiScrutiny(caseId: string): Promise<ScrutinyResult>
     );
 
     if (!res.ok) {
-      return { success: false, error: `AI Scrutiny failed (HTTP ${res.status})` };
+      return { success: false, error: await readErrorDetail(res, `Scrutiny failed (HTTP ${res.status})`) };
     }
 
     const findings: ScrutinyFinding[] = await res.json();
@@ -807,7 +820,7 @@ export async function updateQueryOnBackend(
     );
 
     if (!res.ok) {
-      return { success: false, error: `Failed to update query (HTTP ${res.status})` };
+      return { success: false, error: await readErrorDetail(res, `Failed to update query (HTTP ${res.status})`) };
     }
 
     const data: CaseQuery = await res.json();
@@ -945,7 +958,7 @@ export async function signReportOnBackend(
     );
 
     if (!res.ok) {
-      return { success: false, error: `Failed to sign report (HTTP ${res.status})` };
+      return { success: false, error: await readErrorDetail(res, `Failed to approve report (HTTP ${res.status})`) };
     }
 
     const data: LSRReportData = await res.json();
@@ -988,11 +1001,49 @@ export async function amendReportOnBackend(
   }
 }
 
+/** API path of the Legal Scrutiny Report PDF. */
+export function reportPdfPath(caseId: string): string {
+  return `/api/v1/cases/${encodeURIComponent(caseId)}/report/export-pdf`;
+}
+
+/** API path of the bank requisition letter (approved queries only). */
+export function queryLetterPdfPath(caseId: string): string {
+  return `/api/v1/cases/${encodeURIComponent(caseId)}/queries/letter.pdf`;
+}
+
 /**
- * Get authenticated PDF download URL with access token for direct browser downloads.
+ * Fetches a protected file with the Authorization header and returns a `blob:` URL for
+ * iframes, links and downloads. Tokens never go into URLs (ADR-0003).
+ * The caller must call URL.revokeObjectURL() when the URL is no longer needed.
  */
-export async function getReportPdfDownloadUrl(caseId: string): Promise<string> {
-  const token = await getSupabaseAccessToken();
-  const tokenParam = token ? `?token=${encodeURIComponent(token)}` : "";
-  return `${API_BASE_URL}/api/v1/cases/${encodeURIComponent(caseId)}/report/export-pdf${tokenParam}`;
+export async function fetchAuthenticatedBlobUrl(pathOrUrl: string): Promise<ApiResponse<string>> {
+  try {
+    const headers = await getAuthHeaders(false);
+    headers["Accept"] = "*/*";
+    const res = await fetch(formatFileUrl(pathOrUrl) || pathOrUrl, { headers });
+    if (!res.ok) {
+      return { success: false, error: await readErrorDetail(res, `Could not load file (HTTP ${res.status})`) };
+    }
+    const blob = await res.blob();
+    return { success: true, data: URL.createObjectURL(blob) };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : "Could not load file" };
+  }
+}
+
+/** Downloads a protected file by fetching it with the Authorization header (no token in the URL). */
+export async function downloadAuthenticatedFile(pathOrUrl: string, fileName: string): Promise<ApiResponse<null>> {
+  const res = await fetchAuthenticatedBlobUrl(pathOrUrl);
+  if (!res.success || !res.data) {
+    return { success: false, error: res.error };
+  }
+  const blobUrl = res.data;
+  const link = document.createElement("a");
+  link.href = blobUrl;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+  return { success: true, data: null };
 }

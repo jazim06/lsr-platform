@@ -133,6 +133,8 @@ class ScrutinyFindingModel(Base):
     lawyer_notes = Column(Text, nullable=False, default="")
     suggested_query_text = Column(Text, nullable=True)
     is_ai_generated = Column(Boolean, nullable=False, default=True)
+    # gemini | rule_engine | advocate | legacy (rows created before Phase 0). See P0-04.
+    detection_source = Column(String(30), nullable=False, default="legacy")
     created_at = Column(DateTime(timezone=True), default=utc_now)
     reviewed_at = Column(DateTime(timezone=True), nullable=True)
 
@@ -166,7 +168,8 @@ class LSRReportModel(Base):
     case_id = Column(String(36), ForeignKey("cases.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
     report_ref_number = Column(String(100), nullable=False)
     report_date = Column(String(50), nullable=False)
-    opinion_outcome = Column(String(100), nullable=False, default="Clear with Pre-Disbursement Conditions")
+    # Starts pending; only the advocate chooses an opinion (ADR-0002).
+    opinion_outcome = Column(String(100), nullable=False, default="Opinion Pending")
     chain_of_title_narrative = Column(Text, nullable=True)
     encumbrance_verification_notes = Column(Text, nullable=True)
     revenue_records_notes = Column(Text, nullable=True)

@@ -1,8 +1,8 @@
 import json
 import re
 import logging
-from datetime import datetime
-from typing import List, Dict, Any, Optional
+from datetime import date, datetime, timedelta
+from typing import List, Dict, Any, Optional, Tuple
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -16,8 +16,10 @@ RULES FOR CITATION & ACCURACY:
 2. DO NOT hallucinate, guess, or invent legal clauses, names, or page numbers.
 3. Every finding MUST include the exact source_doc_name, exact page_number, and an exact verbatim evidence_snippet from that page.
 4. STRICT CITATION GROUNDING:
-   - NEVER assume agricultural conversion, RTC/pahani issues, patta records, or survey demarcation issues unless the text in the document explicitly mentions words like 'agricultural', 'conversion', 'patta', 'phodi', or 'RTC'.
+   - NEVER assume agricultural conversion, land-classification or survey demarcation problems unless the document text explicitly mentions them (e.g. 'agricultural', 'conversion', 'poramboke').
+   - Revenue records that are required but not uploaded (patta, chitta, adangal, FMB sketch) MAY be reported as 'Missing Mandatory Document'.
    - DO NOT report a 'Chain of Title Break' simply because earlier link deeds are not uploaded; report that as 'Missing Mandatory Document' (e.g. 'Prior Link Deeds Not Furnished'). 'Chain of Title Break' is strictly reserved for recitals disclosing an unexecuted deed, defective devolution, or disputed title.
+   - Never state that anything is verified, clear or marketable. Report what the text says and what is missing.
 5. Categories allowed:
    - Chain of Title Break
    - Missing Mandatory Document
@@ -26,6 +28,7 @@ RULES FOR CITATION & ACCURACY:
    - Encumbrance / Charge
    - Tax / Revenue Default
    - Stamp Duty & Registration
+   - Other Observation
 6. Severity: 'critical' for title breaks or boundary conflicts; 'warning' for missing supplementary papers; 'info' for standard observations.
 7. Provide a suggested_query_text (formal requisition for the bank manager) for every critical or warning finding.
 8. Return strictly valid JSON adhering to the schema: {"findings": [...]}.
@@ -39,9 +42,76 @@ VALID_CATEGORIES = {
     "Encumbrance / Charge",
     "Tax / Revenue Default",
     "Stamp Duty & Registration",
+    "Other Observation",
 }
+# Unknown AI categories land here rather than in the most severe category (R-05).
+FALLBACK_CATEGORY = "Other Observation"
 
 VALID_SEVERITIES = {"critical", "warning", "info"}
+
+# Search period used by the EC rule. Phase 1 replaces this with each bank's checklist.
+REQUIRED_EC_YEARS = 30
+
+_MONTHS = {m: i for i, m in enumerate(
+    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], start=1)}
+_DATE_NUM = r"\d{1,2}[./-]\d{1,2}[./-]\d{4}"
+_DATE_MON = r"\d{1,2}(?:st|nd|rd|th)?[\s./-]*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s.,/-]*\d{4}"
+_DATE_ANY = rf"(?:{_DATE_NUM}|{_DATE_MON})"
+_RANGE_SEP = r"\s*(?:to|till|until|upto|up\s+to|-|–|—)\s*"
+_EC_DATE_RANGE_RE = re.compile(rf"({_DATE_ANY}){_RANGE_SEP}({_DATE_ANY})", re.IGNORECASE)
+_EC_YEAR_RANGE_RE = re.compile(
+    rf"(?<!\d)((?:19|20)\d{{2}})(?!\d){_RANGE_SEP}(?<!\d)((?:19|20)\d{{2}})(?!\d)", re.IGNORECASE)
+
+
+def _parse_ec_date(raw: str) -> Optional[date]:
+    """Parses an Indian day-first date ('01-01-1995', '1st January 1995', '01-Jan-1995')."""
+    s = raw.strip()
+    m = re.fullmatch(r"(\d{1,2})[./-](\d{1,2})[./-](\d{4})", s)
+    if m:
+        day, month, year = (int(g) for g in m.groups())
+    else:
+        m = re.fullmatch(r"(\d{1,2})(?:st|nd|rd|th)?[\s./-]*([a-z]+)[\s.,/-]*(\d{4})", s, re.IGNORECASE)
+        if not m:
+            return None
+        day, month, year = int(m.group(1)), _MONTHS.get(m.group(2)[:3].lower()), int(m.group(3))
+        if not month:
+            return None
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
+def find_ec_period(text: str) -> Optional[Tuple[date, date, str]]:
+    """
+    Finds the first search period stated in EC text. Returns (start, end, quoted text) or None.
+    Year-only ranges are read as inclusive (1 Jan start year to 31 Dec end year).
+    """
+    for m in _EC_DATE_RANGE_RE.finditer(text or ""):
+        start, end = _parse_ec_date(m.group(1)), _parse_ec_date(m.group(2))
+        if start and end and start < end:
+            return start, end, m.group(0).strip()
+    for m in _EC_YEAR_RANGE_RE.finditer(text or ""):
+        y1, y2 = int(m.group(1)), int(m.group(2))
+        if y1 <= y2:
+            return date(y1, 1, 1), date(y2, 12, 31), m.group(0).strip()
+    return None
+
+
+def _years_between(start: date, end: date) -> float:
+    return ((end - start).days + 1) / 365.25
+
+
+def _fmt_years(years: float) -> str:
+    rounded = round(years, 1)
+    return str(int(rounded)) if rounded == int(rounded) else f"{rounded:.1f}"
+
+
+def _years_before(day: date, years: int) -> date:
+    try:
+        return day.replace(year=day.year - years)
+    except ValueError:  # 29 February
+        return day.replace(year=day.year - years, day=28)
 
 
 class AiScrutinyService:
@@ -94,6 +164,8 @@ class AiScrutinyService:
                 )
                 if findings:
                     logger.info(f"[AiScrutinyService] Generated {len(findings)} findings via Gemini ({chosen_model}).")
+                    for f in findings:
+                        f["detection_source"] = "gemini"
                     return findings
                 else:
                     logger.info(f"[AiScrutinyService] Gemini ({chosen_model}) returned no findings. Falling back to rule engine.")
@@ -102,8 +174,13 @@ class AiScrutinyService:
         else:
             logger.info("[AiScrutinyService] No active Gemini API key configured. Executing rule engine.")
 
-        # Deterministic Legal Rule Engine fallback
-        return AiScrutinyService._execute_rule_engine(case_data, documents_with_pages)
+        # Deterministic rule checks. Labelled as such so they never pose as AI output (P0-04).
+        findings = AiScrutinyService._execute_rule_engine(case_data, documents_with_pages)
+        for f in findings:
+            f["detection_source"] = "rule_engine"
+            # Deterministic checks have no probability; the UI does not show a confidence for them.
+            f["ai_confidence"] = 1.0
+        return findings
 
     @staticmethod
     def _call_gemini_api(
@@ -161,12 +238,13 @@ Respond in valid JSON format with a list of 'findings'.
                     if not matched_doc and given_doc_name and documents_with_pages:
                         matched_doc = next((d for d in documents_with_pages if given_doc_name.lower() in d["file_name"].lower() or d["file_name"].lower() in given_doc_name.lower()), None)
 
-                    target_doc = matched_doc or (documents_with_pages[0] if documents_with_pages else None)
-                    target_doc_id = target_doc["id"] if target_doc else "doc-general"
-                    target_doc_name = target_doc["file_name"] if target_doc else (given_doc_name or "Property Dossier")
+                    # Unmatched findings stay unlinked; pinning them to the first document
+                    # sent the advocate to the wrong page (R-05). Grounding below may still link them.
+                    target_doc_id = matched_doc["id"] if matched_doc else None
+                    target_doc_name = matched_doc["file_name"] if matched_doc else "Not linked to a document"
 
-                    raw_cat = f.get("category", "Chain of Title Break")
-                    cat = raw_cat if raw_cat in VALID_CATEGORIES else "Chain of Title Break"
+                    raw_cat = f.get("category") or FALLBACK_CATEGORY
+                    cat = raw_cat if raw_cat in VALID_CATEGORIES else FALLBACK_CATEGORY
                     raw_sev = (f.get("severity") or "warning").lower()
                     sev = raw_sev if raw_sev in VALID_SEVERITIES else "warning"
 
@@ -246,19 +324,22 @@ Respond in valid JSON format with a list of 'findings'.
                 finding["category"] = "Missing Mandatory Document"
                 category = "Missing Mandatory Document"
 
-        # Hallucination filter: If finding asserts agricultural survey demarcation or conversion,
-        # but none of the documents contain any agricultural keywords, reject the finding.
-        agri_keywords = ["agricultural", "agriculture", "conversion order", "dc conversion", "pahani", "rtc extract", "patta", "phodi"]
+        # Missing-document findings are checklist assertions about what is absent, so the text cannot
+        # contain them. They must skip the keyword filter below: in Tamil Nadu "patta not furnished"
+        # is one of the most common queries, and the filter used to discard it (R-03, P0-12).
+        if category == "Missing Mandatory Document":
+            return finding
+
+        # Hallucination filter: if a finding asserts agricultural demarcation or conversion problems
+        # but no document mentions them, reject it. ("patta" is deliberately not a keyword: every
+        # Tamil Nadu property has a patta, so mentioning it is not a sign of hallucination.)
+        agri_keywords = ["agricultural", "agriculture", "conversion order", "dc conversion", "pahani", "rtc extract", "phodi"]
         finding_mentions_agri = any(kw in description or kw in title for kw in agri_keywords)
         if finding_mentions_agri and total_text_len > 100:
             corpus_has_agri = any(any(kw in p["raw_text"].lower() for kw in agri_keywords) for p in all_pages)
             if not corpus_has_agri:
                 logger.warning(f"[AiScrutinyService] Discarded hallucinated finding citing agricultural issues without textual evidence: {finding.get('title')}")
                 return None
-
-        # For Missing Mandatory Document, factual checklist assertions are valid without verbatim text
-        if category == "Missing Mandatory Document":
-            return finding
 
         # If documents have minimal test text (e.g. mock test fixtures < 50 chars), keep finding for unit tests
         if total_text_len < 50:
@@ -338,40 +419,25 @@ Respond in valid JSON format with a list of 'findings'.
             target = f"{d.get('file_name', '')} {d.get('doc_type', '')}".lower()
             return "encumbrance" in target or bool(re.search(r"\b(ec|form[-_ ]?15|form[-_ ]?16)\b", target))
 
-        has_ec = any(is_ec_doc(d) for d in documents_with_pages)
-        if not has_ec:
+        ec_docs = [d for d in documents_with_pages if is_ec_doc(d)]
+        if not ec_docs:
             findings.append({
                 "title": "Missing Mandatory Form 15 Encumbrance Certificate",
                 "category": "Missing Mandatory Document",
                 "severity": "critical",
-                "description": "No Form 15 Encumbrance Certificate uploaded in the matter dossier. Statutory banking scrutiny requires an unbroken 30-year search from the jurisdictional Sub-Registrar Office to verify absence of prior registered charges or mortgages.",
+                "description": f"No Encumbrance Certificate is among the uploaded documents. Bank title scrutiny normally requires an EC from the jurisdictional Sub-Registrar Office covering {REQUIRED_EC_YEARS} years, to check for registered charges or mortgages.",
                 "source_doc_id": primary_doc["id"],
                 "source_doc_name": primary_doc["file_name"],
                 "page_number": 1,
-                "evidence_snippet": "Missing Form 15 Certificate in case dossier.",
+                "evidence_snippet": "No Encumbrance Certificate among the uploaded documents.",
                 "ai_confidence": 0.99,
-                "suggested_query_text": "Produce certified Form 15 Encumbrance Certificate from jurisdictional Sub-Registrar Office for a continuous period of 30 years up to date.",
+                "suggested_query_text": f"Please furnish the Encumbrance Certificate (Form 15 / Form 16) from the jurisdictional Sub-Registrar Office for a continuous period of {REQUIRED_EC_YEARS} years up to date.",
                 "lawyer_decision": "pending",
                 "lawyer_notes": "",
                 "is_ai_generated": True,
             })
         else:
-            ec_doc = next((d for d in documents_with_pages if is_ec_doc(d)), primary_doc)
-            findings.append({
-                "title": "30-Year Encumbrance Continuous Search Verification",
-                "category": "Encumbrance / Charge",
-                "severity": "info",
-                "description": "Encumbrance search period verified up to current date. Advise obtaining certified manual extract for any interim non-digitized SRO sub-registry years.",
-                "source_doc_id": ec_doc["id"],
-                "source_doc_name": ec_doc["file_name"],
-                "page_number": 1,
-                "evidence_snippet": "Computerized index reflection verified against uploaded Encumbrance Certificate.",
-                "ai_confidence": 0.95,
-                "suggested_query_text": "Borrower/Vendor to produce certified Form 15 EC verified up to the exact date of title search.",
-                "lawyer_decision": "pending",
-                "lawyer_notes": "",
-                "is_ai_generated": True,
-            })
+            findings.extend(AiScrutinyService._ec_period_findings(ec_docs))
 
         # -------------------------------------------------------------
         # Rule 2: 30-Year Chain Continuity Deficit Check
@@ -406,7 +472,7 @@ Respond in valid JSON format with a list of 'findings'.
                 "title": f"30-Year Chain Continuity Deficit ({span_years} Years Traced - Prior Link Deeds Required)",
                 "category": "Missing Mandatory Document",
                 "severity": "warning",
-                "description": f"Available registered deeds trace back {span_years} years (earliest deed: {earliest_year}). Statutory banking title scrutiny policy requires an unbroken 30-year flow of title. Certified copies of antecedent link deeds establishing flow of title from {current_year - 30} to {earliest_year} must be produced.",
+                "description": f"Available registered deeds trace back {span_years} years (earliest deed: {earliest_year}). Bank title scrutiny normally requires an unbroken 30-year flow of title. Certified copies of antecedent link deeds establishing flow of title from {current_year - 30} to {earliest_year} should be produced.",
                 "source_doc_id": primary_doc["id"],
                 "source_doc_name": primary_doc["file_name"],
                 "page_number": 1,
@@ -533,6 +599,87 @@ Respond in valid JSON format with a list of 'findings'.
                     break
 
         return findings
+
+    @staticmethod
+    def _ec_period_findings(ec_docs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        Reads the search period of each uploaded EC and compares the covered span with
+        REQUIRED_EC_YEARS. States only what was read, with the quoted text; never "verified" (R-06).
+        Consecutive ECs (e.g. a manual EC plus an online EC) are joined when their periods meet.
+        """
+        periods = []  # (start, end, doc, page_number, quote)
+        for d in ec_docs:
+            for p in d.get("pages", []):
+                found = find_ec_period(p.get("raw_text", ""))
+                if found:
+                    periods.append((found[0], found[1], d, p["page_number"], found[2]))
+                    break  # the EC header states its period once
+
+        def base(doc: Dict[str, Any], page: int) -> Dict[str, Any]:
+            return {
+                "category": "Encumbrance / Charge",
+                "source_doc_id": doc["id"],
+                "source_doc_name": doc["file_name"],
+                "page_number": page,
+                "ai_confidence": 1.0,
+                "lawyer_decision": "pending",
+                "lawyer_notes": "",
+                "is_ai_generated": True,
+            }
+
+        if not periods:
+            names = ", ".join(d["file_name"] for d in ec_docs)
+            return [{
+                **base(ec_docs[0], 1),
+                "title": "EC Period Could Not Be Read — Check Manually",
+                "severity": "warning",
+                "description": f"An Encumbrance Certificate was uploaded ({names}), but its search period could not be read automatically. Check that it covers {REQUIRED_EC_YEARS} years and review its entries for registered charges.",
+                "evidence_snippet": "",
+                "suggested_query_text": None,
+            }]
+
+        # Join periods that meet or overlap (allowing a few days between consecutive ECs).
+        periods.sort(key=lambda x: x[0])
+        merged = []  # [start, end, [(doc, page, quote, start, end), ...]]
+        for start, end, doc, page, quote in periods:
+            if merged and start <= merged[-1][1] + timedelta(days=3):
+                merged[-1][1] = max(merged[-1][1], end)
+                merged[-1][2].append((doc, page, quote, start, end))
+            else:
+                merged.append([start, end, [(doc, page, quote, start, end)]])
+
+        latest = max(merged, key=lambda m: m[1])
+        start, end, parts = latest[0], latest[1], latest[2]
+        years = _years_between(start, end)
+        source_doc, source_page = parts[-1][0], parts[-1][1]
+        quotes = " | ".join(q for _, _, q, _, _ in parts)
+        read_from = "; ".join(f"{doc['file_name']} page {page}: \"{q}\"" for doc, page, q, _, _ in parts)
+        other = [m for m in merged if m is not latest]
+        gap_note = ""
+        if other:
+            gap_note = " Other EC periods uploaded do not join this one: " + "; ".join(
+                f"{m[0]:%d-%m-%Y} to {m[1]:%d-%m-%Y}" for m in other) + "."
+
+        if years + 0.01 < REQUIRED_EC_YEARS:
+            required_start = _years_before(end, REQUIRED_EC_YEARS) + timedelta(days=1)
+            missing_until = start - timedelta(days=1)
+            return [{
+                **base(source_doc, source_page),
+                "title": f"EC Covers Only {_fmt_years(years)} Years — {REQUIRED_EC_YEARS} Required",
+                "severity": "warning",
+                "description": f"EC period read as {start:%d-%m-%Y} to {end:%d-%m-%Y} ({_fmt_years(years)} years) from {read_from}. The period required for this check is {REQUIRED_EC_YEARS} years.{gap_note}",
+                "evidence_snippet": quotes,
+                "suggested_query_text": f"Please furnish the Encumbrance Certificate for the period {required_start:%d-%m-%Y} to {missing_until:%d-%m-%Y}, so that the search covers {REQUIRED_EC_YEARS} years.",
+            }]
+
+        return [{
+            **base(source_doc, source_page),
+            "title": f"EC Period Read: {start:%d-%m-%Y} to {end:%d-%m-%Y}",
+            "severity": "info",
+            "description": f"EC period read as {start:%d-%m-%Y} to {end:%d-%m-%Y} ({_fmt_years(years)} years) from {read_from}. This spans the {REQUIRED_EC_YEARS}-year period used for this check. The EC entries themselves were not read; review them for registered charges.{gap_note}",
+            "evidence_snippet": quotes,
+            "suggested_query_text": None,
+        }]
 
 
 ai_scrutiny_service = AiScrutinyService()

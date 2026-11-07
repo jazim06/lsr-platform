@@ -5,9 +5,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { useCases } from "@/context/case-context";
-import { useAuth } from "@/context/auth-context";
 import { DocumentType, CaseDocument } from "@/types";
-import { uploadDocumentToBackend, API_BASE_URL, formatFileUrl } from "@/lib/api";
+import { uploadDocumentToBackend, formatFileUrl, fetchAuthenticatedBlobUrl } from "@/lib/api";
 import { WorkflowStepper } from "@/components/workflow-stepper";
 import {
   IconFileText,
@@ -24,7 +23,6 @@ import {
 function CaseDocumentsContent() {
   const params = useParams();
   const caseId = params.caseId as string;
-  const { session } = useAuth();
   const {
     getCaseById,
     getDocumentsByCaseId,
@@ -53,6 +51,37 @@ function CaseDocumentsContent() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [dragActive, setDragActive] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<CaseDocument | null>(null);
+  const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const previewRequest = useRef(0);
+
+  // Documents are fetched with the Authorization header and shown via blob: URLs (ADR-0003).
+  const openPreview = async (doc: CaseDocument) => {
+    const requestId = ++previewRequest.current;
+    setPreviewDoc(doc);
+    setPreviewBlobUrl(null);
+    setPreviewError(null);
+    if (!doc.fileUrl) return;
+    if (doc.fileUrl.startsWith("blob:")) {
+      setPreviewBlobUrl(doc.fileUrl); // a file just selected in this browser
+      return;
+    }
+    const res = await fetchAuthenticatedBlobUrl(doc.fileUrl);
+    if (requestId !== previewRequest.current) {
+      if (res.data) URL.revokeObjectURL(res.data); // a newer preview was opened meanwhile
+      return;
+    }
+    if (res.success && res.data) setPreviewBlobUrl(res.data);
+    else setPreviewError(res.error || "Could not load the document.");
+  };
+
+  const closePreview = () => {
+    previewRequest.current++;
+    if (previewBlobUrl && !previewDoc?.fileUrl?.startsWith("blob:")) URL.revokeObjectURL(previewBlobUrl);
+    setPreviewDoc(null);
+    setPreviewBlobUrl(null);
+    setPreviewError(null);
+  };
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -512,7 +541,7 @@ function CaseDocumentsContent() {
                         <td className="py-3.5 px-4 text-right">
                           <div className="flex items-center justify-end gap-2">
                             <button
-                              onClick={() => setPreviewDoc(doc)}
+                              onClick={() => openPreview(doc)}
                               className="p-1.5 rounded-lg border border-[#E3E9F2] bg-white text-[#66758A] hover:text-[#2457C5] hover:border-[#2457C5] transition-colors"
                               title="Preview Deed"
                             >
@@ -553,7 +582,7 @@ function CaseDocumentsContent() {
                       </div>
                       <div className="flex items-center gap-1.5">
                         <button
-                          onClick={() => setPreviewDoc(doc)}
+                          onClick={() => openPreview(doc)}
                           className="p-1.5 rounded-lg border border-[#E3E9F2] bg-white text-[#66758A] hover:text-[#2457C5]"
                           title="Preview"
                         >
@@ -617,13 +646,13 @@ function CaseDocumentsContent() {
                 <div>
                   <h3 className="font-bold text-sm text-[#16325C]">{previewDoc.fileName}</h3>
                   <p className="text-xs text-[#66758A]">
-                    {previewDoc.docType} &bull; Registered: {previewDoc.registrationNumber || "Under Registry Verification"}
+                    {previewDoc.docType} &bull; Doc No.: {previewDoc.registrationNumber || "not detected"}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  {previewDoc.fileUrl && (
+                  {previewBlobUrl && (
                     <a
-                      href={formatFileUrl(previewDoc.fileUrl) + (session?.access_token && !previewDoc.fileUrl.includes("token=") ? (previewDoc.fileUrl.includes("?") ? "&" : "?") + "token=" + session.access_token : "")}
+                      href={previewBlobUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="px-3 py-1 rounded-lg border border-[#E3E9F2] bg-white text-[#16325C] hover:bg-[#F7F9FC] text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs"
@@ -633,7 +662,7 @@ function CaseDocumentsContent() {
                     </a>
                   )}
                   <button
-                    onClick={() => setPreviewDoc(null)}
+                    onClick={closePreview}
                     className="p-1.5 rounded-lg hover:bg-[#E3E9F2] text-[#66758A] transition-colors"
                   >
                     <IconX className="w-4 h-4" />
@@ -642,12 +671,18 @@ function CaseDocumentsContent() {
               </div>
 
               <div className="flex-1 p-6 overflow-y-auto space-y-4 bg-[#F7F9FC]/50">
-                {previewDoc.fileUrl ? (
+                {previewDoc.fileUrl && previewBlobUrl ? (
                   <iframe
-                    src={formatFileUrl(previewDoc.fileUrl) + (session?.access_token && !previewDoc.fileUrl.includes("token=") ? (previewDoc.fileUrl.includes("?") ? "&" : "?") + "token=" + session.access_token : "")}
+                    src={previewBlobUrl}
                     className="w-full h-96 rounded-xl border border-[#E3E9F2] bg-white shadow-xs"
                     title={previewDoc.fileName}
                   />
+                ) : previewDoc.fileUrl && !previewError ? (
+                  <div className="h-96 flex items-center justify-center text-xs text-[#66758A]">Loading document…</div>
+                ) : previewError ? (
+                  <div className="p-4 rounded-xl bg-white border border-rose-200 text-xs text-[#172B4D]">
+                    <strong>Document could not be loaded.</strong> {previewError}
+                  </div>
                 ) : (
                   <div className="space-y-3">
                     <div className="p-4 rounded-xl bg-white border border-[#E3E9F2] shadow-xs space-y-2">
@@ -655,7 +690,7 @@ function CaseDocumentsContent() {
                         Extracted Index Snippet
                       </span>
                       <p className="text-xs text-[#172B4D] leading-relaxed font-serif">
-                        {previewDoc.sampleSnippets?.[0]?.text || "Extracted deed metadata ready for clause comparison."}
+                        {previewDoc.sampleSnippets?.[0]?.text || "No text was extracted from this document."}
                       </p>
                     </div>
 
@@ -675,7 +710,7 @@ function CaseDocumentsContent() {
 
               <div className="p-3.5 border-t border-[#E3E9F2] bg-white flex justify-end">
                 <button
-                  onClick={() => setPreviewDoc(null)}
+                  onClick={closePreview}
                   className="px-4 py-2 rounded-xl bg-[#16325C] hover:bg-[#112442] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   Close Preview

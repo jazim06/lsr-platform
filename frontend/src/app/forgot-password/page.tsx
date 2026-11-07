@@ -3,21 +3,34 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { IconScale, IconCheckCircle, IconArrowLeft } from "@/components/icons";
+import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  // Sends a real Supabase recovery email (it used to only simulate success; P0-11).
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !email.includes("@")) return;
+    if (!isSupabaseConfigured) {
+      setError("Sign-in is not configured on this server. Contact your administrator.");
+      return;
+    }
 
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setSubmitted(true);
-    }, 600);
+    setError(null);
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+    setLoading(false);
+    if (resetError) {
+      setError(resetError.message);
+      return;
+    }
+    setSubmitted(true);
   };
 
   return (
@@ -42,22 +55,18 @@ export default function ForgotPasswordPage() {
                 <IconCheckCircle className="w-6 h-6" />
               </div>
               <h3 className="text-base font-semibold text-[#172B4D]">
-                Password Reset Link Sent
+                Check Your Email
               </h3>
               <p className="text-xs text-[#66758A] leading-relaxed">
-                If an empaneled account matches <strong className="text-[#172B4D]">{email}</strong>, we have dispatched an encrypted recovery token link.
+                If an account exists for <strong className="text-[#172B4D]">{email}</strong>, a password reset link has
+                been sent to it. Open that link on this device to set a new password.
               </p>
-              <div className="pt-2">
-                <Link
-                  href="/reset-password?token=mock-demo-token"
-                  className="inline-flex items-center justify-center w-full py-2 px-4 rounded-xl bg-[#2457C5] hover:bg-[#1B449E] text-white text-xs font-semibold transition-colors"
-                >
-                  Continue to Password Reset
-                </Link>
-              </div>
             </div>
           ) : (
             <form className="space-y-4" onSubmit={handleSubmit}>
+              {error && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[#C03945]">{error}</div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-[#172B4D] mb-1">
                   Chamber Email Address

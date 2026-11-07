@@ -7,7 +7,9 @@ import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { WorkflowStepper } from "@/components/workflow-stepper";
 import { useCases } from "@/context/case-context";
 import { QueryStatus, CaseQuery } from "@/types";
+import { downloadAuthenticatedFile, queryLetterPdfPath } from "@/lib/api";
 import {
+  IconDownload,
   IconShield,
   IconArrowLeft,
   IconArrowRight,
@@ -79,31 +81,48 @@ function CaseQueriesContent() {
     setShowNewModal(false);
   };
 
+  // Only advocate-approved queries may reach the bank, with their approved wording (ADR-0002).
+  const letterQueries = queries.filter(
+    (q) => (q.status === "Approved" || q.status === "Sent to Bank") && q.lawyerApprovedText
+  );
+  const [downloadingLetter, setDownloadingLetter] = useState(false);
+
   const handleCopyFormalLetter = () => {
     if (!currentCase) return;
-    const formatted = `LEGAL REQUISITIONS / SCRUTINY QUERIES
-Matter Reference: ${currentCase.id} (${currentCase.caseNumber})
-Bank / Institution: ${currentCase.bankName} - ${currentCase.branch}
+    if (letterQueries.length === 0) {
+      addToast("Nothing to Copy", "Approve at least one query first. Draft queries are never included.", "warning");
+      return;
+    }
+    const formatted = `LEGAL SCRUTINY — REQUIREMENTS
+Our ref: ${currentCase.caseNumber}
+Bank: ${currentCase.bankName} - ${currentCase.branch}
 Borrower: ${currentCase.borrowerName}
-Property Schedule: ${currentCase.propertyType} situated at ${currentCase.propertyAddress}, Survey No. ${currentCase.surveyNumber}
+Property: ${currentCase.propertyAddress}, Survey No. ${currentCase.surveyNumber}
 
-The following formal requisitions are raised pursuant to preliminary legal scrutiny of submitted title deeds:
+On scrutiny of the documents furnished, the following documents / clarifications are required:
 
-${queries
-  .map(
-    (q, idx) =>
-      `${idx + 1}. [${q.queryCode}] ${q.title}
-   Requisition: ${q.lawyerApprovedText || q.draftText}
-   Status: ${q.status.toUpperCase()}
-   ${q.linkedFindingTitle ? `(Referenced to Scrutiny Flag: ${q.linkedFindingTitle})` : ""}`
-  )
+${letterQueries
+  .map((q, idx) => `${idx + 1}. ${q.title} [${q.queryCode}]\n   ${q.lawyerApprovedText}`)
   .join("\n\n")}
 
-Dated: ${new Date().toLocaleDateString("en-IN")}
-Advocate Chamber Scrutiny Section`;
+Dated: ${new Date().toLocaleDateString("en-IN")}`;
 
     navigator.clipboard.writeText(formatted);
-    addToast("Copied to Clipboard", "Formal bank query notice copied in plain-text format.", "success");
+    addToast(
+      "Copied to Clipboard",
+      `${letterQueries.length} approved quer${letterQueries.length === 1 ? "y" : "ies"} copied. Drafts were left out.`,
+      "success"
+    );
+  };
+
+  const handleDownloadLetter = async () => {
+    if (!currentCase) return;
+    setDownloadingLetter(true);
+    const res = await downloadAuthenticatedFile(queryLetterPdfPath(caseId), `Bank_Queries_${currentCase.caseNumber}.pdf`);
+    setDownloadingLetter(false);
+    if (!res.success) {
+      addToast("Letter Not Generated", res.error || "The bank letter could not be generated.", "warning");
+    }
   };
 
   if (!currentCase) {
@@ -123,6 +142,9 @@ Advocate Chamber Scrutiny Section`;
       </AuthenticatedShell>
     );
   }
+
+  // Mirrors the server rule: wording can change only while Draft or Approved.
+  const isEditable = (q: CaseQuery) => q.status === "Draft" || q.status === "Approved";
 
   const statusBadgeStyle = (status: QueryStatus) => {
     switch (status) {
@@ -171,10 +193,22 @@ Advocate Chamber Scrutiny Section`;
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               onClick={handleCopyFormalLetter}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#E3E9F2] text-[#172B4D] hover:bg-[#F7F9FC] text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              disabled={letterQueries.length === 0}
+              title={letterQueries.length === 0 ? "Approve a query first" : "Copy approved queries as text"}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#E3E9F2] text-[#172B4D] hover:bg-[#F7F9FC] text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <IconFileText className="w-4 h-4 text-[#66758A]" />
-              <span>Copy Query Notice</span>
+              <span>Copy Approved Queries</span>
+            </button>
+
+            <button
+              onClick={handleDownloadLetter}
+              disabled={letterQueries.length === 0 || downloadingLetter}
+              title={letterQueries.length === 0 ? "Approve a query first" : "Download the letter to the bank (approved queries only)"}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#E3E9F2] text-[#172B4D] hover:bg-[#F7F9FC] text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <IconDownload className="w-4 h-4 text-[#16805D]" />
+              <span>{downloadingLetter ? "Preparing…" : "Bank Letter (PDF)"}</span>
             </button>
 
             <button
@@ -210,11 +244,12 @@ Advocate Chamber Scrutiny Section`;
           <div className="flex items-center gap-2.5">
             <IconShield className="w-4 h-4 text-[#2457C5] flex-shrink-0" />
             <span>
-              <strong>Formal Requisitions to Credit / Branch Manager:</strong> Requisitions are drafted from accepted scrutiny discrepancy flags. Approve the wording before delivering to the bank.
+              <strong>Queries to the bank:</strong> new queries are drafts. Only queries you approve appear in the copied
+              text and the bank letter, with the exact wording you approved.
             </span>
           </div>
           <span className="text-[11px] font-mono text-[#2457C5] font-bold whitespace-nowrap self-start sm:self-auto">
-            {queries.filter((q) => q.status === "Approved" || q.status === "Sent to Bank").length} of {queries.length} Approved
+            {letterQueries.length} of {queries.length} approved for the bank
           </span>
         </div>
 
@@ -270,9 +305,11 @@ Advocate Chamber Scrutiny Section`;
                       onChange={(e) => updateQueryStatus(q.id, e.target.value as QueryStatus)}
                       className="py-1 px-2.5 rounded-xl border border-[#E3E9F2] text-xs text-[#172B4D] bg-white focus:outline-none focus:ring-1 focus:ring-[#2457C5] cursor-pointer"
                     >
-                      <option value="Draft">Draft</option>
-                      <option value="Approved">Approved</option>
-                      <option value="Sent to Bank">Sent to Bank</option>
+                      <option value="Draft" disabled={!isEditable(q)}>Draft</option>
+                      <option value="Approved" disabled={!isEditable(q)}>Approved</option>
+                      <option value="Sent to Bank" disabled={q.status !== "Approved" && q.status !== "Sent to Bank"}>
+                        Sent to Bank
+                      </option>
                       <option value="Resolved">Resolved</option>
                       <option value="Waived">Waived</option>
                     </select>
@@ -293,15 +330,17 @@ Advocate Chamber Scrutiny Section`;
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] uppercase font-bold text-[#66758A] tracking-wider">
-                      Formal Requisition Language
+                      {q.lawyerApprovedText ? "Approved wording" : "Draft wording — not approved"}
                     </span>
-                    <button
-                      onClick={() => handleOpenEdit(q)}
-                      className="text-xs font-semibold text-[#2457C5] hover:text-[#1B449E] inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <IconEdit className="w-3 h-3" />
-                      <span>Edit Language</span>
-                    </button>
+                    {isEditable(q) && (
+                      <button
+                        onClick={() => handleOpenEdit(q)}
+                        className="text-xs font-semibold text-[#2457C5] hover:text-[#1B449E] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <IconEdit className="w-3 h-3" />
+                        <span>Edit &amp; Approve</span>
+                      </button>
+                    )}
                   </div>
 
                   {editingQueryId === q.id ? (

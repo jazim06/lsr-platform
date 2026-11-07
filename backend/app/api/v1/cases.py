@@ -246,23 +246,20 @@ def create_case(
     )
     db.add(new_prop)
 
-    # Initialize draft LSR report
+    # Initialize an empty draft LSR: no preset opinion, narratives or conditions (ADR-0001, ADR-0002).
+    # Standard conditions will come from per-bank templates the advocate approves (Phase 1).
+    now = datetime.now(timezone.utc)
     draft_report = LSRReportModel(
         case_id=new_case.id,
-        report_ref_number=f"LSR/{payload.bankName[:4].upper()}/2026/{new_case.id[:6].upper()}",
-        report_date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-        opinion_outcome="Clear with Pre-Disbursement Conditions",
-        chain_of_title_narrative="Devolution of title currently under scrutiny pursuant to submitted title documents.",
-        encumbrance_verification_notes="Encumbrance search under process.",
-        revenue_records_notes="Khata and revenue assessment records pending verification.",
-        pre_disbursement_conditions=[
-            "Verification and deposit of original primary title deed.",
-            "Execution of Memorandum of Deposit of Title Deeds (MODTD).",
-        ],
-        post_disbursement_conditions=[
-            "Submission of updated Sub-Registrar search report within 30 days.",
-        ],
-        general_observations="Title is subject to advocate scrutiny and verification of pre-disbursement conditions.",
+        report_ref_number=f"LSR/{payload.bankName[:4].upper()}/{now.year}/{new_case.id[:6].upper()}",
+        report_date=now.strftime("%Y-%m-%d"),
+        opinion_outcome="Opinion Pending",
+        chain_of_title_narrative=None,
+        encumbrance_verification_notes=None,
+        revenue_records_notes=None,
+        pre_disbursement_conditions=[],
+        post_disbursement_conditions=[],
+        general_observations=None,
         is_signed=False,
     )
     db.add(draft_report)

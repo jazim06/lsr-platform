@@ -1,5 +1,6 @@
 import uuid
 import re
+import logging
 from typing import List, Optional
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Response, Query, status
@@ -8,9 +9,11 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.db.models import CaseModel, DocumentModel, DocumentPageModel
 from app.schemas.schemas import DocumentResponse, DocumentPageSnippet
-from app.services.storage_service import storage_service
+from app.services.storage_service import storage_service, StorageUnavailableError
 from app.services.pdf_service import pdf_service
 from app.core.security import get_current_user_stub, AuthenticatedUser
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Documents"])
 
@@ -65,7 +68,7 @@ def serialize_document(d: DocumentModel, db: Session) -> DocumentResponse:
         caseId=d.case_id,
         fileName=d.file_name,
         docType=d.doc_type,
-        docDate=d.doc_date or "Under Verification",
+        docDate=d.doc_date or "Not detected",
         registrationNumber=d.registration_number,
         subRegistrarOffice=d.sub_registrar_office,
         pageCount=d.page_count,
@@ -93,18 +96,27 @@ async def upload_document(
 
     doc_id = f"doc-{uuid.uuid4().hex[:8]}"
 
-    # Save to storage (Supabase / local disk) with path traversal defenses
-    storage_path = storage_service.save_document_file(case.id, doc_id, file.filename or "document.pdf", file_bytes)
+    # Save to durable storage first; if that fails, nothing is recorded (ADR-0003).
+    try:
+        storage_path = storage_service.save_document_file(case.id, doc_id, file.filename or "document.pdf", file_bytes)
+    except StorageUnavailableError as e:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e))
 
     # PyMuPDF page-level extraction & OCR offloaded to worker threadpool
+    extraction_failed = False
     try:
         page_count, pages_data, metadata = await run_in_threadpool(
             pdf_service.extract_pages_and_metadata, file_bytes
         )
     except Exception as e:
-        page_count = 1
-        pages_data = [{"page_number": 1, "raw_text": f"Extracted deed: {file.filename}", "ocr_applied": False}]
-        metadata = {}
+        logger.warning(f"[Documents] Text extraction failed for {doc_id}: {e}")
+        extraction_failed = True
+        page_count, pages_data, metadata = 0, [], {}
+
+    # Confidence and status come from what was actually read (ADR-0001); no invented values.
+    page_confidences = [float(p.get("confidence", 0.0)) for p in pages_data]
+    doc_confidence = round(sum(page_confidences) / len(page_confidences), 3) if page_confidences else 0.0
+    readable = (not extraction_failed) and any(c > 0 for c in page_confidences)
 
     new_doc = DocumentModel(
         id=doc_id,
@@ -112,13 +124,13 @@ async def upload_document(
         file_name=file.filename or "document.pdf",
         storage_path=storage_path,
         doc_type=doc_type,
-        doc_date=metadata.get("doc_date") or datetime.now(timezone.utc).strftime("%d-%b-%Y"),
+        doc_date=metadata.get("doc_date"),  # stays empty when not detected; never today's date
         registration_number=metadata.get("registration_number"),
         sub_registrar_office=metadata.get("sub_registrar_office"),
         page_count=page_count,
         file_size_bytes=len(file_bytes),
-        processing_status="Review Ready",
-        confidence_score=0.96,
+        processing_status="Review Ready" if readable else "Failed",
+        confidence_score=doc_confidence,
     )
     db.add(new_doc)
     db.flush()
@@ -188,8 +200,12 @@ def get_document_content(
 
     content = storage_service.get_document_bytes(doc.storage_path)
     if not content:
-        # Minimal valid PDF fallback
-        content = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/MediaBox[0 0 595 842]/Parent 2 0 R/Resources<<>>>>endobj\nxref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000052 00000 n \n0000000101 00000 n \ntrailer<</Size 4/Root 1 0 R>>\nstartxref\n178\n%%EOF"
+        # Never serve a placeholder: a blank PDF would hide lost client documents (ADR-0003).
+        logger.error(f"[Documents] File missing from storage for document {doc.id} ({doc.storage_path}).")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The document file is missing from storage. Re-upload it or contact support.",
+        )
 
     media_type = "application/pdf"
     clean_name = doc.file_name.lower()

@@ -32,16 +32,22 @@ class PdfService:
         """
         Extracts page-by-page text, performs optical character recognition (OCR)
         on scanned deeds/pages, and parses deed metadata using PyMuPDF and RapidOCR.
+
+        Each page carries a measured "confidence" (never an invented number, ADR-0001):
+        1.0 for the PDF's own text layer, the mean RapidOCR line score for OCR pages,
+        and 0.0 when no text could be read.
         """
         try:
             doc = fitz.open(stream=pdf_bytes, filetype="pdf")
         except Exception as e:
             logger.warning(f"[PdfService] Failed to parse as PDF stream: {e}. Treating as non-PDF or single page.")
-            return 1, [{"page_number": 1, "raw_text": "[Non-PDF or Scanned Binary Document]", "ocr_applied": True}], {}
+            # Bytes PyMuPDF cannot open at all (real JPEG/PNG/TIFF images do open and are OCR'd above this).
+            # Nothing was read, so no OCR claim and zero confidence.
+            return 1, [{"page_number": 1, "raw_text": "[Non-PDF or Scanned Binary Document]", "ocr_applied": False, "confidence": 0.0}], {}
 
         if doc.is_encrypted:
             logger.warning("[PdfService] Document is password-encrypted.")
-            return len(doc), [{"page_number": 1, "raw_text": "[Encrypted PDF - Decryption required for OCR]", "ocr_applied": False}], {}
+            return len(doc), [{"page_number": 1, "raw_text": "[Encrypted PDF - Decryption required for OCR]", "ocr_applied": False, "confidence": 0.0}], {}
 
         page_count = len(doc)
         pages_data = []
@@ -62,6 +68,9 @@ class PdfService:
             # If native text extraction is minimal or unreadable (< 50 chars or < 25 alphanumeric chars or < 5 words), trigger RapidOCR
             needs_ocr = (len(text) < 50 or alphanumeric_count < 25 or len(words) < 5)
 
+            # Text layer is exact when present; a page with no text has nothing to be confident about.
+            confidence = 1.0 if text else 0.0
+
             if needs_ocr and ocr_engine is not None:
                 try:
                     # Render page at 150 DPI for optimal OCR recognition
@@ -70,24 +79,29 @@ class PdfService:
                     ocr_result, _ = ocr_engine(img_png)
 
                     if ocr_result:
-                        ocr_lines = [item[1].strip() for item in ocr_result if len(item) > 1 and item[1].strip()]
-                        if ocr_lines:
-                            text = "\n".join(ocr_lines)
+                        ocr_items = [item for item in ocr_result if len(item) > 1 and str(item[1]).strip()]
+                        if ocr_items:
+                            text = "\n".join(str(item[1]).strip() for item in ocr_items)
                             ocr_applied = True
-                            logger.info(f"[PdfService] Extracted {len(ocr_lines)} lines via OCR on page {page_num}.")
+                            scores = [float(item[2]) for item in ocr_items if len(item) > 2 and item[2] is not None]
+                            confidence = round(sum(scores) / len(scores), 3) if scores else 0.0
+                            logger.info(f"[PdfService] Extracted {len(ocr_items)} lines via OCR on page {page_num}.")
                     else:
                         if len(text) < 20:
                             text = f"[Scanned Deed Page {page_num}: No legible text detected via OCR]"
+                            confidence = 0.0
                         ocr_applied = True
                 except Exception as ocr_err:
                     logger.warning(f"[PdfService] OCR failed on page {page_num}: {ocr_err}")
                     if len(text) < 20:
                         text = f"[Scanned Deed Page {page_num}: OCR processing error]"
+                        confidence = 0.0
                     ocr_applied = True
             elif needs_ocr:
                 # OCR engine not available
                 if len(text) < 20:
                     text = f"[Scanned Deed Page {page_num}: High-resolution scan requiring manual advocate review]"
+                    confidence = 0.0
                 ocr_applied = False
 
             combined_text += f"\n--- PAGE {page_num} ---\n" + text
@@ -95,6 +109,7 @@ class PdfService:
                 "page_number": page_num,
                 "raw_text": text,
                 "ocr_applied": ocr_applied,
+                "confidence": confidence,
             })
 
         metadata = PdfService._extract_legal_metadata(combined_text)

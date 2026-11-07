@@ -164,20 +164,20 @@ export default function ActivityAuditPage() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-bold tracking-tight text-[#172B4D]">
-                Activity &amp; Audit Trail
+                Recent Activity
               </h1>
-              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#2457C5] border border-[#2457C5]/20">
-                Immutable Ledger
-              </span>
             </div>
+            {/* P0-11: this view is built from case records in the browser. It is not an audit log;
+                a real append-only audit log is planned for Phase 3. */}
             <p className="text-xs text-[#66758A] mt-1">
-              Cryptographically timestamped audit log of all case creation, deed uploads, AI scrutiny events, and advocate sign-offs.
+              Built from the dates on your cases, documents, findings and queries. This is not an audit log: it does not
+              record who viewed or downloaded documents, and edits are not tracked.
             </p>
           </div>
 
           <div className="flex items-center gap-2">
             <span className="text-xs text-[#66758A] font-mono">
-              Total Log Entries: {activities.length}
+              Entries: {activities.length}
             </span>
           </div>
         </div>
@@ -188,7 +188,7 @@ export default function ActivityAuditPage() {
             <IconSearch className="w-4 h-4 text-[#66758A] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search audit trail by description, actor, borrower, matter ref..."
+              placeholder="Search activity by description, borrower, matter ref..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-9 pr-4 py-2 rounded-xl border border-[#E3E9F2] text-xs focus:outline-none focus:ring-2 focus:ring-[#2457C5]/20 focus:border-[#2457C5] bg-[#F7F9FC] focus:bg-white transition-all"
