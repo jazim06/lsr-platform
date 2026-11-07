@@ -148,7 +148,7 @@ class FindingCreate(BaseModel):
     sourceDocName: Optional[str] = None
     pageNumber: int = 1
     evidenceSnippet: Optional[str] = None
-    aiConfidence: float = 0.95
+    aiConfidence: float = 0.0  # not shown; never an invented value (ADR-0001)
     suggestedQueryText: Optional[str] = None
     lawyerDecision: str = "accepted"
     lawyerNotes: Optional[str] = "Manually recorded by Empaneled Advocate."

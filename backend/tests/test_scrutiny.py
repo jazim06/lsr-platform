@@ -87,6 +87,8 @@ def test_configured_model_passed_to_gemini_client():
             with patch.object(settings, "GEMINI_MODEL", "gemini-3.8-flash"):
                 findings = AiScrutinyService.analyze_case_documents(case_data, docs)
 
+                # P1-12: code checks run alongside the AI; count the AI's findings here.
+                findings = [f for f in findings if f["detection_source"] == "gemini"]
                 assert len(findings) == 1
                 assert findings[0]["title"] == "Chain Continuity Gap Identified by Gemini"
                 assert findings[0]["ai_confidence"] == 0.98

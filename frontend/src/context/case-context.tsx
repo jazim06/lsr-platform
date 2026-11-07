@@ -528,7 +528,11 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
             "warning"
           );
         } else {
-          addToast("Scrutiny Complete", `${fromAi} AI flag(s) to review. Every flag is a draft until you accept it.`, "success");
+          addToast(
+            "Scrutiny Complete",
+            `${fromAi} AI flag(s) and ${fromRules} rule check(s) to review. Every flag is a draft until you accept it.`,
+            "success"
+          );
         }
         return;
       } else if (res.error) {

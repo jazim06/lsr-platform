@@ -129,6 +129,7 @@ def test_gemini_findings_labelled_unknown_category_mapped_and_unmatched_doc_not_
         "page_number": 2,
         "evidence_snippet": "",
     }], docs)
+    findings = [f for f in findings if f["detection_source"] == "gemini"]  # code checks also run (P1-12)
     assert len(findings) == 1
     f = findings[0]
     assert f["detection_source"] == "gemini"
