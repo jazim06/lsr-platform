@@ -1,7 +1,9 @@
 from datetime import datetime, timezone
+from typing import Optional
 from fastapi import APIRouter
 from pydantic import BaseModel
 from app.core.config import settings
+from app.services import ocr_service
 
 router = APIRouter(tags=["Health"])
 
@@ -18,6 +20,8 @@ class DetailedHealthResponse(HealthResponse):
     tenant_isolation_enforced: bool
     ai_service_configured: bool
     storage_configured: bool
+    ocr_tesseract_available: bool = False
+    ocr_cloud_engine: Optional[str] = None
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -49,4 +53,6 @@ async def get_detailed_health() -> DetailedHealthResponse:
         tenant_isolation_enforced=True,
         ai_service_configured=bool(settings.GEMINI_API_KEY),
         storage_configured=bool(settings.SUPABASE_URL and settings.SUPABASE_SERVICE_ROLE_KEY),
+        ocr_tesseract_available=ocr_service.tessdata_dir() is not None,
+        ocr_cloud_engine=ocr_service.cloud_engine(),
     )

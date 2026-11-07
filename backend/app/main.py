@@ -18,12 +18,23 @@ async def lifespan(app: FastAPI):
     try:
         init_db()
         logger.info(f"[{settings.APP_NAME}] Database initialized successfully.")
+        from app.api.v1.documents import mark_interrupted_reads
+        interrupted = mark_interrupted_reads()
+        if interrupted:
+            logger.warning(f"[{settings.APP_NAME}] {interrupted} document(s) were left half-read by a restart and are marked Failed.")
     except Exception as e:
         logger.error(f"[{settings.APP_NAME}] Database initialization error: {e}")
         # Fail closed in production: a backend without its database must not accept traffic (ADR-0003).
         if settings.is_production:
             raise
 
+    from app.services import ocr_service
+    ocr = ocr_service.ocr_status()
+    if ocr["tesseract"]:
+        logger.info(f"[{settings.APP_NAME}] OCR: Tesseract ({settings.OCR_TESSERACT_LANGS}); cloud OCR: {ocr['cloud'] or 'off'}.")
+    else:
+        logger.error(f"[{settings.APP_NAME}] OCR: Tesseract language files (tam, eng) are missing, so scanned pages "
+                     "fall back to English-only OCR. Run: python -m app.tools.fetch_tessdata")
     logger.info(f"[{settings.APP_NAME}] Starting up in {settings.APP_ENV} mode...")
     yield
     # Shutdown: clean up connections

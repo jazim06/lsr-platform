@@ -1,0 +1,14 @@
+# Never bake secrets, local data or client documents into an image (R-41).
+.env
+.env.*
+!.env.example
+lsr_local.db
+*.db
+storage/
+tessdata/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+eval/

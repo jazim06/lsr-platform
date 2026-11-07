@@ -39,23 +39,24 @@ def test_missing_date_is_reported_not_replaced_by_today():
 def test_extraction_failure_is_marked_failed_with_zero_confidence():
     case_id = new_case(client)
     with patch.object(pdf_module.pdf_service, "extract_pages_and_metadata", side_effect=RuntimeError("boom")):
-        doc = _upload(case_id, make_text_pdf("anything"))
+        uploaded = _upload(case_id, make_text_pdf("anything"))
+    # A page without a text layer is read in the background (P1-04); the result is on the document.
+    doc = next(d for d in client.get(f"/api/v1/cases/{case_id}/documents").json() if d["id"] == uploaded["id"])
     assert doc["status"] == "Failed"
     assert doc["confidenceScore"] == 0.0
     assert doc["pageCount"] == 0
     assert doc["sampleSnippets"] == []
 
 
-def test_ocr_page_confidence_comes_from_engine_scores():
-    blank_page_pdf = make_text_pdf()  # no text layer, so OCR is triggered
-
-    def fake_engine(_png):
-        return [[[[0, 0]], "SALE DEED REGISTERED AT SRO VELACHERY", 0.8], [[[0, 0]], "SURVEY NO 142/3A", 0.6]], 0.1
-
-    with patch.object(pdf_module, "get_ocr_engine", return_value=fake_engine):
-        _, pages, _ = PdfService.extract_pages_and_metadata(blank_page_pdf)
+def test_ocr_page_has_no_invented_confidence():
+    # Superseded in P1-04: OCR engine scores are not shown as confidence (R-36, ADR-0004).
+    from app.services import ocr_service
+    with patch.object(ocr_service, "tessdata_dir", return_value=None), \
+         patch.object(ocr_service, "rapidocr_page", return_value="SALE DEED REGISTERED AT SRO VELACHERY"):
+        _, pages, _ = PdfService.extract_pages_and_metadata(make_text_pdf())
     assert pages[0]["ocr_applied"] is True
-    assert pages[0]["confidence"] == 0.7
+    assert pages[0]["ocr_engine"] == "rapidocr"
+    assert pages[0]["confidence"] is None
 
 
 def test_unreadable_bytes_are_not_reported_as_ocr_processed():

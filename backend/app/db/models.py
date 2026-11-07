@@ -110,6 +110,10 @@ class DocumentPageModel(Base):
     page_number = Column(Integer, nullable=False)
     raw_text = Column(Text, nullable=False)
     ocr_applied = Column(Boolean, nullable=False, default=False)
+    # How the text was read (P1-04): text_layer, tesseract, gemini, rapidocr, none; legacy for older rows.
+    ocr_engine = Column(String(30), nullable=False, default="legacy")
+    # Tesseract's reading when a cloud engine produced raw_text; kept for the cross-check (ADR-0004).
+    crosscheck_text = Column(Text, nullable=True)
     extracted_at = Column(DateTime(timezone=True), default=utc_now)
 
     document = relationship("DocumentModel", back_populates="pages")

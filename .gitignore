@@ -52,6 +52,8 @@ htmlcov/
 uploads/
 test_docs/
 backend/storage/
+# Tesseract models, downloaded by `python -m app.tools.fetch_tessdata`
+backend/tessdata/
 *.pdf
 # Internal architecture docs only (never under frontend/public, which is served publicly)
 !docs/architecture/*.pdf

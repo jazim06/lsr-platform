@@ -42,6 +42,10 @@ COPY --chown=appuser:appuser . .
 
 USER appuser
 
+# Tamil + English OCR models for scanned pages (P1-04), checksum-verified.
+ENV TESSDATA_DIR=/app/tessdata
+RUN python -m app.tools.fetch_tessdata --to /app/tessdata
+
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

@@ -25,13 +25,9 @@ From `backend/` with the venv active:
 ```bash
 python -m eval.fetch_samples --to ../../eval-data/public-samples
 
-# Tamil + English Tesseract models (used by PyMuPDF's built-in Tesseract; no system install needed)
-mkdir -p ../../eval-data/tessdata
-for l in tam eng; do curl -L -o ../../eval-data/tessdata/$l.traineddata \
-  https://github.com/tesseract-ocr/tessdata_best/raw/main/$l.traineddata; done
+python -m app.tools.fetch_tessdata       # Tamil + English Tesseract models into backend/tessdata
 
-python -m eval.ocr_eval --samples ../../eval-data/public-samples --tessdata ../../eval-data/tessdata \
-  --text-out ../../eval-data/ocr-output/eval
+python -m eval.ocr_eval --samples ../../eval-data/public-samples --text-out ../../eval-data/ocr-output/eval
 ```
 
 ## Scoring
@@ -44,8 +40,9 @@ Term recall is a floor check, not a full character error rate. It shows whether 
 
 | Engine | Where it runs | Notes |
 |---|---|---|
-| `rapidocr` | local | The current production path (`pdf_service`). It has no Tamil model. |
-| `tesseract` | local | Built into PyMuPDF; needs `--tessdata` with `tam`/`eng` models. |
+| `rapidocr` | local | RapidOCR alone, the OCR before P1-04. It has no Tamil model. |
+| `production` | local, or cloud if `OCR_CLOUD_ENGINE` is set | The full app pipeline (`pdf_service`): text layer, else the configured OCR engines. |
+| `tesseract` | local | The production OCR path (`ocr_service.tesseract_page`, built into PyMuPDF). Models from `TESSDATA_DIR` or `--tessdata`. |
 | `gemini` | **Google cloud** | Sends the image to Google. Uses `GEMINI_API_KEY` from `backend/.env`; `--gemini-model` pins a model. Public samples only, until P1-09. |
 
 Term recall rewards an engine for what it reads, not for what it invents. Compare a vision model's numbers against `tesseract`'s and against the image (R-39).
