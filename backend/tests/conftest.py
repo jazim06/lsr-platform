@@ -1,6 +1,15 @@
 import pytest
 from app.main import app
 from app.core.security import get_current_user, AuthenticatedUser
+from app.db.init_db import init_db
+
+
+@pytest.fixture(scope="session", autouse=True)
+def database_schema():
+    """Create tables once per run so every test file can run on its own (tables were
+    previously created only as a side effect of an earlier test starting the app)."""
+    init_db()
+    yield
 
 
 @pytest.fixture(autouse=True)

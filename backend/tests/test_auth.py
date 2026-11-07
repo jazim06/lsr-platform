@@ -162,6 +162,10 @@ def test_valid_es256_token_succeeds():
     assert isinstance(cases, list)
 
 
+@pytest.mark.skipif(
+    not settings.SUPABASE_URL,
+    reason="Integration test: set SUPABASE_URL in backend/.env to check the live JWKS (no project URL is hardcoded; ADR-0003).",
+)
 def test_live_supabase_jwks_cache():
     """Verify that the live Supabase JWKS cache fetches and contains the live key ID."""
     jwks_cache.refresh()

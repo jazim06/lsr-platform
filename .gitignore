@@ -51,8 +51,10 @@ htmlcov/
 # Never commit real borrower documents or test PDFs
 uploads/
 test_docs/
+backend/storage/
 *.pdf
-!frontend/public/*.pdf
+# Internal architecture docs only (never under frontend/public, which is served publicly)
+!docs/architecture/*.pdf
 
 # Editor & OS files
 .DS_Store

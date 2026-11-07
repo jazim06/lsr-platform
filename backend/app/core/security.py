@@ -2,7 +2,7 @@ import os
 import time
 import logging
 from typing import Optional, Dict
-from fastapi import Header, Query, HTTPException, status
+from fastapi import Header, HTTPException, status
 from pydantic import BaseModel
 from jose import jwt, jwk, JWTError
 import httpx
@@ -89,10 +89,10 @@ jwks_cache = SupabaseJWKSCache(_jwks_url)
 
 async def get_current_user(
     authorization: Optional[str] = Header(None),
-    token: Optional[str] = Query(None)
 ) -> AuthenticatedUser:
     """
-    Validates Supabase ES256 JWT from the Authorization Bearer header or query token.
+    Validates the Supabase ES256 JWT from the Authorization Bearer header only.
+    Tokens in query strings are not accepted: they leak into logs, history and referrers (ADR-0003).
     Rejects missing, malformed, expired, incorrectly signed, or invalid tokens with HTTP 401.
     Never accepts client-supplied IDs or falls back to hardcoded identities.
     """
@@ -105,8 +105,6 @@ async def get_current_user(
                 headers={"WWW-Authenticate": "Bearer"},
             )
         raw_token = authorization.split(" ", 1)[1].strip()
-    elif token:
-        raw_token = token.strip()
 
     if not raw_token:
         raise HTTPException(

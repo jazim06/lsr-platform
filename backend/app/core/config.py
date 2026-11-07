@@ -1,5 +1,5 @@
 from typing import List, Union
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 import json
 from pathlib import Path
@@ -14,8 +14,9 @@ class Settings(BaseSettings):
     """
     APP_NAME: str = "LSR Platform Scrutiny API"
     APP_VERSION: str = "0.1.0"
-    APP_ENV: str = "development"
-    DEBUG: bool = True
+    # APP_ENV is canonical; ENVIRONMENT is accepted because deploy files used it (ADR-0003).
+    APP_ENV: str = Field(default="development", validation_alias=AliasChoices("APP_ENV", "ENVIRONMENT"))
+    DEBUG: bool = False
     PORT: int = 8000
     HOST: str = "0.0.0.0"
     API_V1_PREFIX: str = "/api/v1"
@@ -26,8 +27,8 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3000",
     ]
 
-    # Supabase (Milestone 1 placeholders)
-    SUPABASE_URL: str = "https://tintsoyiruagowfkzldw.supabase.co"
+    # Supabase — set in backend/.env; never hardcode a real project URL here.
+    SUPABASE_URL: str = ""
     SUPABASE_SERVICE_ROLE_KEY: str = ""
     SUPABASE_JWT_AUDIENCE: str = "authenticated"
     DATABASE_URL: str = ""
@@ -68,6 +69,26 @@ class Settings(BaseSettings):
             if clean:
                 normalized.add(clean)
         return list(normalized) if normalized else ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+    @field_validator("APP_ENV", mode="before")
+    @classmethod
+    def normalize_app_env(cls, v: str) -> str:
+        return (str(v or "development")).strip().lower()
+
+    @model_validator(mode="after")
+    def force_safe_production_defaults(self) -> "Settings":
+        # Debug behaviour (e.g. returning confirmation links) must never run in production.
+        if self.APP_ENV == "production":
+            self.DEBUG = False
+        return self
+
+    @property
+    def is_production(self) -> bool:
+        return self.APP_ENV == "production"
+
+    @property
+    def is_development(self) -> bool:
+        return self.APP_ENV == "development"
 
 
 settings = Settings()

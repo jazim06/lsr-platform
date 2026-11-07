@@ -283,8 +283,8 @@ def test_sec_02_cross_tenant_document_leakage_prevented():
 
 
 @pytest.mark.unauthenticated
-def test_sec_03_query_token_authentication_succeeds():
-    """[SECURITY] Document content streaming accepts token query parameter for iframe support."""
+def test_sec_03_query_token_rejected_header_token_accepted():
+    """[SECURITY] P0-07: tokens in ?token= are rejected; only the Authorization header authenticates (ADR-0003)."""
     app.dependency_overrides.pop(get_current_user, None)
     db = SessionLocal()
     case_id = None
@@ -308,11 +308,14 @@ def test_sec_03_query_token_authentication_succeeds():
         db.commit()
         case_id = c.id
 
+        from app.services.storage_service import storage_service
+        doc_id = f"doc-tok-{uuid.uuid4().hex[:6]}"
+        stored_path = storage_service.save_document_file(case_id, doc_id, "TokenDeed.pdf", generate_synthetic_deed_pdf())
         doc = DocumentModel(
-            id=f"doc-tok-{uuid.uuid4().hex[:6]}",
+            id=doc_id,
             case_id=case_id,
             file_name="TokenDeed.pdf",
-            storage_path="cases/dummy/tok.pdf",
+            storage_path=stored_path,
             doc_type="Sale Deed",
             page_count=1,
             file_size_bytes=100,
@@ -323,14 +326,15 @@ def test_sec_03_query_token_authentication_succeeds():
         # Generate valid ES256 token for this user
         valid_jwt = create_test_token(claims_override={"sub": test_user_id})
 
-        # Request via ?token= query parameter (without Authorization header)
+        # A valid token in the query string must NOT authenticate
         res = client.get(f"/api/v1/documents/{doc.id}/content?token={valid_jwt}")
-        assert res.status_code == 200
-        assert res.headers["content-type"] == "application/pdf"
+        assert res.status_code == 401
 
-        # Request with invalid token in query parameter -> 401
-        res_bad = client.get(f"/api/v1/documents/{doc.id}/content?token=invalid.jwt.token")
-        assert res_bad.status_code == 401
+        # The same token in the Authorization header works
+        res_ok = client.get(f"/api/v1/documents/{doc.id}/content", headers={"Authorization": f"Bearer {valid_jwt}"})
+        assert res_ok.status_code == 200
+        assert res_ok.headers["content-type"] == "application/pdf"
+        storage_service.delete_document_file(stored_path)
 
     finally:
         try:
@@ -437,6 +441,10 @@ def test_integ_02_health_details_contract():
     assert data["tenant_isolation_enforced"] is True
 
 
+@pytest.mark.skipif(
+    not (settings.SUPABASE_URL and settings.SUPABASE_SERVICE_ROLE_KEY),
+    reason="Integration test: needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in backend/.env.",
+)
 def test_integ_03_dev_auth_registration_service():
     """[INTEGRATION] Dev registration endpoint generates verified link without rate limit error."""
     import httpx
@@ -576,6 +584,13 @@ def test_sec_07_signed_report_immutability_and_amend_flow():
     })
     case_id = c_res.json()["id"]
 
+    # P0-02: the advocate must choose an opinion and write the flow of title before signing
+    prep_res = client.put(f"/api/v1/cases/{case_id}/report", json={
+        "opinionOutcome": "Clear with Pre-Disbursement Conditions",
+        "chainOfTitleNarrative": "Title traced through the registered sale deed.",
+    })
+    assert prep_res.status_code == 200
+
     # Sign the report
     sign_res = client.post(f"/api/v1/cases/{case_id}/report/sign")
     assert sign_res.status_code == 200
@@ -583,7 +598,7 @@ def test_sec_07_signed_report_immutability_and_amend_flow():
 
     # Attempt to modify opinion on signed report
     mod_res = client.put(f"/api/v1/cases/{case_id}/report", json={
-        "opinionOutcome": "Rejected / Defective Title",
+        "opinionOutcome": "Defective Title - Unfit for Mortgage",
     })
     assert mod_res.status_code == 400, "Signed report modification must be rejected with 400"
     assert "Cannot modify" in mod_res.json()["detail"]
