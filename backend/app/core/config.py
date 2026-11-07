@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     AI_PROVIDER: str = "gemini"
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.8-flash"
+    # Tried in order when the primary model is overloaded, retired or times out (P1-11).
+    GEMINI_FALLBACK_MODELS: str = "gemini-3.5-flash"
+    GEMINI_TIMEOUT_SECONDS: float = 45.0         # one attempt
+    GEMINI_TOTAL_BUDGET_SECONDS: float = 100.0   # all attempts and models together; the request is synchronous (R-21)
+    GEMINI_RETRIES: int = 2  # extra attempts per model on 503 / 429
 
     model_config = SettingsConfigDict(
         env_file=[str(BACKEND_DIR / ".env"), ".env"],

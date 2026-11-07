@@ -40,9 +40,19 @@ For each document, **term recall** is the share of answer-key terms found in the
 
 Term recall is a floor check, not a full character error rate. It shows whether the words a lawyer looks for come through. Full transcriptions for a character error rate come with the advocate's anonymised cases (P1-10).
 
+## Engines
+
+| Engine | Where it runs | Notes |
+|---|---|---|
+| `rapidocr` | local | The current production path (`pdf_service`). It has no Tamil model. |
+| `tesseract` | local | Built into PyMuPDF; needs `--tessdata` with `tam`/`eng` models. |
+| `gemini` | **Google cloud** | Sends the image to Google. Uses `GEMINI_API_KEY` from `backend/.env`; `--gemini-model` pins a model. Public samples only, until P1-09. |
+
+Term recall rewards an engine for what it reads, not for what it invents. Compare a vision model's numbers against `tesseract`'s and against the image (R-39).
+
 ## Add an engine
 
-Write a function `(image_path, opts) -> text` in `ocr_eval.py`, add it to `ENGINES`, and run with `--engines rapidocr,tesseract,<new>`. Cloud engines must read their keys from the environment and must not run until the data-handling decision (P1-09) allows sending these samples.
+Write a function `(image_path, opts) -> text` in `ocr_eval.py`, add it to `ENGINES`, and run with `--engines rapidocr,tesseract,<new>`. Cloud engines must read their keys from the environment. They may run on the public samples (approved by the project owner on 2026-11-07). Client documents wait for the data-handling decision (P1-09).
 
 ## Add an answer key
 

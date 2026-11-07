@@ -13,10 +13,13 @@ Public Tamil Nadu sample documents: patta/chitta, A-register, EC (bilingual and 
 | RapidOCR (current production path) | **0 / 102 (0%)** | 24 / 28 (86%) | 1 / 2 |
 | Tesseract `tam+eng` (built into PyMuPDF), before P1-05 | 66 / 102 (65%) | 21 / 28 (75%) | 1 / 2 |
 | Tesseract `tam+eng`, after P1-05 | 66 / 102 (65%) | 21 / 28 (75%) | **2 / 2** |
+| Gemini `gemini-3.5-flash` vision (2026-11-07, P1-03) | **99 / 102 (97%)** | 28 / 28 (100%) | 2 / 2 |
 
 Findings:
 - RapidOCR's model has no Tamil. It turns Tamil into Latin and Chinese junk ("ficmiounajacauug", "山") **and reports 0.66–0.98 confidence** on that junk (R-36).
 - Tesseract reads most labels and place names (மாவட்டம் : சென்னை, வட்டம் : மதுரவாயல்). It confuses similar letters (த→க, கி→ங) and drops spaces. It is weaker on dense EC tables. 65% is not good enough to rely on.
+- Gemini reads clear Tamil and English almost perfectly and marks most blurred text `[unclear]`. But on blurred or half-visible fields it sometimes **writes a value that is not there**. On the 5 samples it invented an extent ("180 சென்ட்", where the image is blurred), guessed half-visible values (subdivision "2/8" vs "2/3"; year "2020" vs "2021"), and changed a visible village name (காக்காபள்ளம் → காக்காள்பள்ளம்). Term recall does not catch this. See R-39 and [ADR-0004](../decisions/0004-machine-read-values-are-unconfirmed.md).
+- Gemini took 17–44 s per page (Google reported high demand that day). A 40-page file needs background jobs (Phase 2, R-21).
 - The Tamil EC states its period as "01-Jan-2015 (முதல்) 22-Jan-2025 வரை". The Phase 0 parser only knew "to/till/-" and missed it even when OCR was correct (fixed: P1-05).
 
 ## Tasks
@@ -42,8 +45,14 @@ Findings:
   - Case overview: "Certified LSR / Signed & Certified" becomes "Legal Scrutiny Report / Approved for issue". An empty Khata number shows "Not provided" instead of the invented "Registered".
 - **Evidence:** `tsc` clean; ESLint unchanged at the 6/1 baseline (none in the changed files); `next build` OK. A grep for the removed phrases in `frontend/src` finds none. The Khata/BBMP fields remain and are replaced in P1-06.
 
-### [ ] P1-03 OCR engine decision (ADR-0004)
+### [~] P1-03 OCR engine decision
 
+- **Measured so far** (5 public samples, 130 answer-key terms): RapidOCR 18%, Tesseract `tam+eng` 67%, Gemini 3.5 Flash 98%. Gemini also invents values in blurred regions (see findings above).
+- **Provisional direction**, not decided until P1-09 and the advocate's real cases (P1-10):
+  - Gemini, or another vision model, transcribes.
+  - A second engine (Tesseract) cross-checks every number, date and survey number. Disagreements are flagged.
+  - Every machine-read value stays "unconfirmed" until the advocate confirms it against the page image ([ADR-0004](../decisions/0004-machine-read-values-are-unconfirmed.md), proposed).
+- Still to do: Google Document AI, and Tesseract with preprocessing; a hallucination metric, i.e. values written where the answer key marks the text as blurred; cost per case; the decision ADR.
 - Candidates:
   - **Tesseract** (local, free, 65% today). Try preprocessing (binarise, deskew, upscale), `tam` alone, and page-segmentation modes.
   - **Gemini** vision on page images. Already in the stack; needs `GEMINI_API_KEY`.
@@ -90,6 +99,24 @@ Record the answer in an ADR.
 
 5 cases first, then 20–30. For each case collect the documents received, the advocate's queries to the bank, and the final LSR. Anonymise before they reach any developer machine. Add full transcriptions for a character error rate, and check the missing-document checklist against his real queries.
 
+### [x] P1-11 Gemini retry, model fallback and a real timeout (R-38)
+
+- **Problem:**
+  - R-38: the Gemini client was created with `HttpOptions(timeout=15.0)`, which google-genai reads as **15 milliseconds**. Every real AI call timed out in under 0.1 s, so the AI path never ran in any environment. Before Phase 0, the rule-engine results were shown as AI output.
+  - On 2026-11-07, `gemini-3.8-flash` also answered 503 (overloaded) and 504 (deadline exceeded).
+- **Change:**
+  - Timeouts are in milliseconds.
+  - The primary model (`GEMINI_MODEL`) is retried on 503/429/500 with a 1 s, then 3 s backoff. Then each model in `GEMINI_FALLBACK_MODELS` (default `gemini-3.5-flash`) is tried.
+  - A 404 (retired model), a 504, a timeout or bad JSON moves to the next model at once. A 401/403 (bad key) stops.
+  - A total time budget (`GEMINI_TOTAL_BUDGET_SECONDS`, default 100) bounds the request, and each attempt is limited to `GEMINI_TIMEOUT_SECONDS` (45).
+  - Findings record the model that produced them (`ai_model`).
+  - A bare JSON list from the model no longer crashes the parser.
+  - When every model fails, the rule engine runs and is labelled as such (P0-04).
+- **Evidence:**
+  - `tests/test_phase1_gemini_fallback.py`: 14 tests (retry, fallback, 404, 504, timeout, bad key, bad JSON, budget, milliseconds).
+  - Full suite: 134 passed, 2 skipped.
+  - Live run on the fictional sample files: `3.8-flash` 504 → `3.5-flash` answered, 3 grounded findings. That took 192 s before the 504 and budget rules, 49 s after.
+
 ## Inputs needed from the advocate
 
 1. 5 anonymised past cases (documents, his queries, his LSR). Later 20–30.
@@ -100,4 +127,5 @@ Record the answer in an ADR.
 ## Phase log
 
 - 2026-11-07 — Phase opened. Found 15 public TN sample documents and built the evaluation harness (P1-02). Baseline: RapidOCR reads 0% of Tamil terms; Tesseract `tam+eng` reads 65%. Fixed the Tamil EC period (P1-05). Found R-36 (meaningless OCR confidence on Tamil). Removed the landing-page claims (P1-01).
+- 2026-11-07 — Gemini key added. Found R-38 (15 ms timeout: the AI never ran) and fixed it with retries and model fallback (P1-11). Gemini OCR on the public samples: 97% of Tamil terms, but it invents values in blurred fields (R-39); ADR-0004 proposed.
 - 2026-11-07 — P1-01, P1-02 and P1-05 merged to `main` at the owner's request; the rest of Phase 1 continues on `phase-1/tamil-nadu-real-data`.

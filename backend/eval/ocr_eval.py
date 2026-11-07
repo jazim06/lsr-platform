@@ -55,9 +55,55 @@ def tesseract_engine(image_path: Path, opts: argparse.Namespace) -> str:
     return page.get_text(textpage=tp)
 
 
+GEMINI_OCR_PROMPT = """Transcribe all text in this document image exactly as printed, in reading order.
+- Keep the original language and script: Tamil stays Tamil, English stays English. Do not translate.
+- Keep numbers, dates and punctuation exactly as printed.
+- For tables, write one row per line with cells separated by " | ".
+- Where text is blurred, cut off or unreadable, write [unclear]. Never guess or fill in missing text.
+- Output only the transcription, with no commentary."""
+
+GEMINI_USED: Dict[str, str] = {}  # sample stem -> model that answered
+
+
+def gemini_engine(image_path: Path, opts: argparse.Namespace) -> str:
+    """Gemini vision. Sends the image to Google: run only on samples cleared for that (P1-09)."""
+    from google import genai
+    from google.genai import types
+    from app.core.config import settings
+    from app.services.ai_scrutiny_service import classify_gemini_error, gemini_model_chain
+
+    key = (settings.GEMINI_API_KEY or "").strip()
+    if not key:
+        raise SystemExit("GEMINI_API_KEY is not set in backend/.env")
+    mime = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}.get(image_path.suffix.lower())
+    if not mime:
+        raise ValueError(f"unsupported image type for gemini: {image_path.suffix}")
+    client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=int(opts.gemini_timeout * 1000)))
+    contents = [types.Part.from_bytes(data=image_path.read_bytes(), mime_type=mime), GEMINI_OCR_PROMPT]
+    models = [opts.gemini_model] if opts.gemini_model else gemini_model_chain()
+    last_err: Optional[Exception] = None
+    for model in models:
+        for attempt in range(3):
+            try:
+                resp = client.models.generate_content(model=model, contents=contents,
+                                                      config=types.GenerateContentConfig(temperature=0.0))
+                GEMINI_USED[image_path.stem] = model
+                return resp.text or ""
+            except Exception as err:  # noqa: BLE001 - classified below
+                last_err, action = err, classify_gemini_error(err)
+                if action == "retry" and attempt < 2:
+                    time.sleep(2 * (attempt + 1))
+                    continue
+                if action == "stop":
+                    raise
+                break
+    raise RuntimeError(f"no Gemini model answered: {last_err}")
+
+
 ENGINES: Dict[str, Callable[[Path, argparse.Namespace], str]] = {
     "rapidocr": rapidocr_engine,
     "tesseract": tesseract_engine,
+    "gemini": gemini_engine,
 }
 
 
@@ -121,7 +167,7 @@ def report(scores: List[Score], engines: List[str]) -> str:
     lines += ["", "| Engine | Tamil terms | Latin/number terms | All terms | EC periods read correctly |",
               "|---|---|---|---|---|"]
     for e in engines:
-        es = [s for s in scores if s.engine == e]
+        es = [s for s in scores if s.engine.split(" (")[0] == e]
         tf, tt = sum(s.tamil_found for s in es), sum(s.tamil_total for s in es)
         lf, lt = sum(s.latin_found for s in es), sum(s.latin_total for s in es)
         ecs = [s.ec_period for s in es if s.ec_period]
@@ -136,7 +182,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--tessdata", type=Path, help="folder with tam.traineddata and eng.traineddata")
     ap.add_argument("--tesseract-lang", default="tam+eng")
     ap.add_argument("--dpi", type=int, default=300)
-    ap.add_argument("--engines", default="rapidocr,tesseract")
+    ap.add_argument("--engines", default="rapidocr,tesseract",
+                    help="comma-separated; 'gemini' sends the images to Google")
+    ap.add_argument("--gemini-model", help="pin one Gemini model (default: GEMINI_MODEL, then the fallbacks)")
+    ap.add_argument("--gemini-timeout", type=float, default=90.0, help="seconds per Gemini request")
+    ap.add_argument("--only", help="comma-separated sample stems to run (default: all with an answer key)")
     ap.add_argument("--text-out", type=Path, help="write each engine's raw text here (keep it outside the repo)")
     ap.add_argument("--report", type=Path, help="also write the markdown report to this file")
     opts = ap.parse_args(argv)
@@ -147,7 +197,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         raise SystemExit(f"unknown engine(s): {unknown}; available: {sorted(ENGINES)}")
 
     scores: List[Score] = []
+    only = {s.strip() for s in opts.only.split(",")} if opts.only else None
     for key_file in sorted(GROUND_TRUTH_DIR.glob("*.json")):
+        if only and key_file.stem not in only:
+            continue
         key = json.loads(key_file.read_text(encoding="utf-8"))
         images = [p for p in opts.samples.glob(f"{key_file.stem}.*") if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".pdf"}]
         if not images:
@@ -155,8 +208,16 @@ def main(argv: Optional[List[str]] = None) -> int:
             continue
         for engine in engines:
             t0 = time.time()
-            text = ENGINES[engine](images[0], opts)
+            try:
+                text = ENGINES[engine](images[0], opts)
+            except SystemExit:
+                raise
+            except Exception as err:  # one failing document must not hide the other results
+                print(f"{key_file.stem:20s} {engine:10s} ERROR: {err}", file=sys.stderr)
+                text = ""
             s = score(key_file.stem, engine, text, key, time.time() - t0)
+            if engine == "gemini" and key_file.stem in GEMINI_USED:
+                s.engine = f"gemini ({GEMINI_USED[key_file.stem]})"
             scores.append(s)
             if opts.text_out:
                 opts.text_out.mkdir(parents=True, exist_ok=True)
