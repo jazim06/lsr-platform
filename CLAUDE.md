@@ -8,7 +8,8 @@ AI-assisted legal scrutiny for a **Tamil Nadu** bank-empanelled advocate. A bank
 
 - Product context and domain terms: [docs/PRODUCT.md](docs/PRODUCT.md)
 - Phases and status: [docs/ROADMAP.md](docs/ROADMAP.md)
-- Current phase: [docs/phases/phase-0-stop-the-bleeding.md](docs/phases/phase-0-stop-the-bleeding.md)
+- Current phase: [docs/phases/phase-1-tamil-nadu-real-data.md](docs/phases/phase-1-tamil-nadu-real-data.md) (Phase 0 merged; its P0-13 manual check is still open)
+- OCR evaluation: [backend/eval/README.md](backend/eval/README.md). Sample documents live outside the repo.
 
 ## Non-negotiable rules
 
@@ -62,6 +63,7 @@ npm run build
 | `backend/app/services/` | `pdf_service` (text + OCR), `ai_scrutiny_service` (Gemini + rule engine), `report_service` (PDFs), `storage_service` |
 | `backend/app/db/` | SQLAlchemy models and session |
 | `backend/tests/` | pytest suite |
+| `backend/eval/` | OCR evaluation harness and answer keys (samples live outside the repo) |
 | `frontend/src/app/` | Next.js pages (App Router) |
 | `frontend/src/lib/api.ts` | every backend call |
 | `frontend/src/context/` | auth and case state |

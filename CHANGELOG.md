@@ -2,7 +2,19 @@
 
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each entry names its task ID.
 
-## [Unreleased] — Phase 0: stop the bleeding
+## [Unreleased] — Phase 1: Tamil Nadu and real data (in progress)
+
+### Added
+- OCR evaluation harness `backend/eval/` with 15 public TN sample documents (kept outside the repo), 5 answer keys, and a sample downloader. Baseline: RapidOCR reads 0% of Tamil terms; Tesseract `tam+eng` reads 65%. (P1-02)
+
+### Fixed
+- Landing page and case overview no longer claim verified citations, certified reports or digital sign-off; an empty Khata number no longer shows "Registered". (P1-01, R-35)
+- The EC rule reads Tamil search periods ("<date> (முதல்) <date> வரை"), including OCR-garbled ones. (P1-05, R-37)
+
+### Developer setup
+- `pip install --prefer-binary` (Intel Macs otherwise compile PyMuPDF from source); `backend/.env.example` has safe local defaults.
+
+## [Unreleased] — Phase 0: stop the bleeding (merged to `main` 2026-11-07, not yet deployed)
 
 Operators: read **Upgrade notes** at the bottom before deploying.
 
