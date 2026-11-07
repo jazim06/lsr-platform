@@ -78,7 +78,6 @@ interface CaseContextType {
   deleteCase: (caseId: string) => Promise<void>;
   updateCaseStatus: (caseId: string, status: CaseStatus) => Promise<void>;
   getDocumentsByCaseId: (caseId: string) => CaseDocument[];
-  addDocumentsToCase: (caseId: string, newDocs: Array<Omit<CaseDocument, "id" | "caseId" | "uploadedAt" | "status" | "confidenceScore">>) => void;
   deleteDocument: (docId: string) => Promise<void>;
   getFindingsByCaseId: (caseId: string) => ScrutinyFinding[];
   updateFindingDecision: (findingId: string, decision: LawyerDecision, lawyerNotes?: string) => Promise<void>;
@@ -428,43 +427,6 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
     return documents.filter((d) => d.caseId === resolvedId || d.caseId === caseId);
   };
 
-  const addDocumentsToCase = (
-    caseId: string,
-    newDocs: Array<Omit<CaseDocument, "id" | "caseId" | "uploadedAt" | "status" | "confidenceScore">>
-  ) => {
-    const targetCase = getCaseById(caseId);
-    const resolvedId = targetCase?.id || caseId;
-    const now = new Date().toISOString();
-
-    const createdDocs: CaseDocument[] = newDocs.map((d, index) => ({
-      ...d,
-      id: `doc-${Date.now()}-${index}`,
-      caseId: resolvedId,
-      uploadedAt: now,
-      status: "Review Ready",
-      confidenceScore: 0.95,
-      isSupplementary: false,
-    }));
-
-    const updatedDocs = [...createdDocs, ...documents];
-    setDocuments(updatedDocs);
-    saveState("lsr_documents", updatedDocs);
-
-    const updatedCases = cases.map((c) =>
-      c.id === resolvedId || c.caseNumber === resolvedId
-        ? {
-            ...c,
-            documentCount: c.documentCount + createdDocs.length,
-            status: c.status === "Intake" ? ("Document Processing" as CaseStatus) : c.status,
-            updatedAt: now,
-          }
-        : c
-    );
-    setCases(updatedCases);
-    saveState("lsr_cases", updatedCases);
-    addToast("Documents Ingested", `${createdDocs.length} deed document(s) uploaded and indexed.`, "success");
-  };
-
   const deleteDocument = async (docId: string) => {
     const target = documents.find((d) => d.id === docId);
 
@@ -770,7 +732,6 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
         deleteCase,
         updateCaseStatus,
         getDocumentsByCaseId,
-        addDocumentsToCase,
         deleteDocument,
         getFindingsByCaseId,
         updateFindingDecision,

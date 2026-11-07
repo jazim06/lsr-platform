@@ -43,6 +43,15 @@ class Settings(BaseSettings):
     GEMINI_TOTAL_BUDGET_SECONDS: float = 100.0   # all attempts and models together; the request is synchronous (R-21)
     GEMINI_RETRIES: int = 2  # extra attempts per model on 503 / 429
 
+    # OCR for scanned pages (P1-04). Tesseract is built into PyMuPDF; it needs tam/eng
+    # .traineddata files in TESSDATA_DIR (default backend/tessdata, see app/tools/fetch_tessdata.py).
+    TESSDATA_DIR: str = ""
+    OCR_TESSERACT_LANGS: str = "tam+eng"
+    # "gemini" sends scanned page images to Google for reading. Off by default: client documents
+    # may go to a cloud service only after the advocate's data-handling decision (P1-09).
+    OCR_CLOUD_ENGINE: str = ""
+    OCR_CLOUD_TIMEOUT_SECONDS: float = 90.0
+
     model_config = SettingsConfigDict(
         env_file=[str(BACKEND_DIR / ".env"), ".env"],
         env_file_encoding="utf-8",

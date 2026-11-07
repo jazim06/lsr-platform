@@ -8,6 +8,7 @@ from app.db.models import CaseModel, DocumentModel, DocumentPageModel, ScrutinyF
 from app.schemas.schemas import FindingResponse, FindingCreate, FindingUpdate
 from app.services.ai_scrutiny_service import ai_scrutiny_service
 from app.core.security import get_current_user_stub, AuthenticatedUser
+from app.api.v1.documents import READING_STATUS
 
 router = APIRouter(tags=["Scrutiny"])
 
@@ -67,6 +68,15 @@ def run_ai_scrutiny(
 
     # Gather documents and pages
     documents = db.query(DocumentModel).filter(DocumentModel.case_id == case.id).all()
+    # Scanned documents are read in the background (P1-04); scrutiny on half-read files would
+    # report documents as missing or empty.
+    still_reading = [d.file_name for d in documents if d.processing_status == READING_STATUS]
+    if still_reading:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{len(still_reading)} document(s) are still being read ({', '.join(still_reading[:3])}). "
+                   "Run scrutiny when reading has finished.",
+        )
     docs_payload = []
     for d in documents:
         pages = db.query(DocumentPageModel).filter(DocumentPageModel.document_id == d.id).order_by(DocumentPageModel.page_number.asc()).all()

@@ -6,7 +6,7 @@ import { useParams } from "next/navigation";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { useCases } from "@/context/case-context";
 import { DocumentType, CaseDocument } from "@/types";
-import { uploadDocumentToBackend, formatFileUrl, fetchAuthenticatedBlobUrl } from "@/lib/api";
+import { uploadDocumentToBackend, fetchAuthenticatedBlobUrl } from "@/lib/api";
 import { WorkflowStepper } from "@/components/workflow-stepper";
 import {
   IconFileText,
@@ -20,16 +20,57 @@ import {
   IconExternalLink,
 } from "@/components/icons";
 
+// How the server read each document (P1-04). OCR text is machine-read and unconfirmed (ADR-0004).
+const READ_METHOD_LABEL: Record<string, string> = {
+  text_layer: "PDF text",
+  tesseract: "OCR · Tamil + English",
+  gemini: "OCR · Gemini · check values",
+  rapidocr: "OCR · English only",
+  mixed: "PDF text + OCR",
+  none: "Not read",
+  legacy: "Read by the old OCR",
+  pending: "Reading…",
+};
+
+function ReadStatus({ doc }: { doc: CaseDocument }) {
+  if (doc.status === "Extracting Text") {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-[#2457C5] border border-blue-200 animate-pulse">
+        READING…
+      </span>
+    );
+  }
+  if (doc.status === "Failed") {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-[#C03945] border border-rose-200">
+        NOT READABLE
+      </span>
+    );
+  }
+  if (doc.status === "Review Ready") {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-[#16805D]/10 text-[#16805D] border border-[#16805D]/20">
+          <IconCheckCircle className="w-3 h-3" />
+          <span>READ</span>
+        </span>
+        <span className="text-[10px] text-[#66758A]">{READ_METHOD_LABEL[doc.readMethod || "legacy"] || doc.readMethod}</span>
+      </span>
+    );
+  }
+  return <span className="text-[10px] text-[#66758A]">{doc.status}</span>;
+}
+
 function CaseDocumentsContent() {
   const params = useParams();
   const caseId = params.caseId as string;
   const {
     getCaseById,
     getDocumentsByCaseId,
-    addDocumentsToCase,
     deleteDocument,
     backendOnline,
     loadCaseDetails,
+    addToast,
   } = useCases();
 
   React.useEffect(() => {
@@ -40,15 +81,20 @@ function CaseDocumentsContent() {
 
   const currentCase = getCaseById(caseId);
   const documents = getDocumentsByCaseId(caseId);
+  const readingCount = documents.filter((d) => d.status === "Extracting Text").length;
+  const readCount = documents.filter((d) => d.status === "Review Ready").length;
+
+  // Scanned documents are read on the server after upload (P1-04). Refresh until they are done.
+  React.useEffect(() => {
+    if (!caseId || readingCount === 0) return;
+    const timer = setInterval(() => loadCaseDetails(caseId), 4000);
+    return () => clearInterval(timer);
+  }, [caseId, readingCount, loadCaseDetails]);
 
   // Upload state
   const [selectedDocType, setSelectedDocType] = useState<DocumentType>("Sale Deed / Title Deed");
-  const [registrationNumber, setRegistrationNumber] = useState("");
-  const [subRegistrarOffice, setSubRegistrarOffice] = useState("Jurisdictional Sub-Registrar Office");
-  const [docDate, setDocDate] = useState(new Date().toISOString().split("T")[0]);
-
   const [uploading, setUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadLabel, setUploadLabel] = useState("");
   const [dragActive, setDragActive] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<CaseDocument | null>(null);
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
@@ -98,73 +144,47 @@ function CaseDocumentsContent() {
     "Other Ancillary Document",
   ];
 
-  // Handle REAL file selection
+  // Files go to the server only. Nothing is shown as uploaded unless the server stored it
+  // (R-40: the page used to invent a registration number, page count and "Review Ready" status).
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
-
-    setUploading(true);
-    setUploadProgress(15);
-
-    const progressInterval = setInterval(() => {
-      setUploadProgress((prev) => (prev >= 90 ? prev : prev + 25));
-    }, 120);
-
-    const newDocsData: Array<Omit<CaseDocument, "id" | "caseId" | "uploadedAt" | "status" | "confidenceScore">> = [];
-
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      let blobUrl: string | undefined = undefined;
-      try {
-        blobUrl = URL.createObjectURL(file);
-      } catch {
-        // Blob fallback
-      }
-
-      let serverDoc: CaseDocument | undefined = undefined;
-      if (backendOnline) {
-        try {
-          const res = await uploadDocumentToBackend(caseId, file, selectedDocType);
-          if (res.success && res.data) {
-            serverDoc = res.data;
-          }
-        } catch {
-          // Continue local handling
-        }
-      }
-
-      const regNo =
-        serverDoc?.registrationNumber ||
-        registrationNumber.trim() ||
-        `REG-${Math.floor(1000 + Math.random() * 9000)}/${new Date().getFullYear()}`;
-
-      newDocsData.push({
-        fileName: file.name,
-        docType: selectedDocType,
-        docDate: serverDoc?.docDate || docDate,
-        registrationNumber: regNo,
-        subRegistrarOffice: serverDoc?.subRegistrarOffice || subRegistrarOffice,
-        pageCount: serverDoc?.pageCount || Math.floor(4 + Math.random() * 12),
-        fileSizeBytes: file.size || 2800000,
-        fileUrl: formatFileUrl(serverDoc?.fileUrl) || blobUrl,
-        isRealFile: true,
-        sampleSnippets: serverDoc?.sampleSnippets && serverDoc.sampleSnippets.length > 0 ? serverDoc.sampleSnippets : [
-          {
-            page: 1,
-            text: `Ingested legal deed: ${file.name}. Page structure and schedule coordinates indexed for cross-verification.`,
-          },
-        ],
-      });
+    if (!backendOnline) {
+      addToast("Not Uploaded", "The server is not reachable. Nothing was uploaded.", "warning");
+      return;
     }
 
-    clearInterval(progressInterval);
-    setUploadProgress(100);
+    setUploading(true);
+    const failed: string[] = [];
+    let stored = 0;
+    let scanned = 0;
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      setUploadLabel(`Uploading ${i + 1} of ${files.length}: ${file.name}`);
+      const res = await uploadDocumentToBackend(caseId, file, selectedDocType);
+      if (res.success && res.data) {
+        stored++;
+        if (res.data.status === "Extracting Text") scanned++;
+      } else {
+        failed.push(`${file.name}: ${res.error || "upload failed"}`);
+      }
+    }
 
-    setTimeout(() => {
-      addDocumentsToCase(caseId, newDocsData);
-      setUploading(false);
-      setUploadProgress(0);
-      setRegistrationNumber("");
-    }, 350);
+    await loadCaseDetails(caseId);
+    setUploading(false);
+    setUploadLabel("");
+
+    if (stored > 0) {
+      addToast(
+        "Uploaded",
+        scanned > 0
+          ? `${stored} file(s) stored. ${scanned} scanned file(s) are being read; this takes a few seconds per page.`
+          : `${stored} file(s) stored and read.`,
+        "success"
+      );
+    }
+    if (failed.length > 0) {
+      addToast("Not Uploaded", failed.join(" · "), "warning");
+    }
   };
 
   const handleDrag = (e: React.DragEvent) => {
@@ -349,45 +369,6 @@ function CaseDocumentsContent() {
             </div>
           </div>
 
-          {/* Optional Meta Tags */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div>
-              <label className="block font-semibold text-[#172B4D] mb-1">
-                Registration / Document No. <span className="text-[#66758A] font-normal">(Optional)</span>
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. BNG-BK1-4192/2016"
-                value={registrationNumber}
-                onChange={(e) => setRegistrationNumber(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#E3E9F2] font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#2457C5]/30 focus:border-[#2457C5]"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-[#172B4D] mb-1">
-                Sub-Registrar Jurisdiction
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. SRO Bommanahalli"
-                value={subRegistrarOffice}
-                onChange={(e) => setSubRegistrarOffice(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#E3E9F2] text-xs focus:outline-none focus:ring-2 focus:ring-[#2457C5]/30 focus:border-[#2457C5]"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-[#172B4D] mb-1">
-                Execution / Registration Date
-              </label>
-              <input
-                type="date"
-                value={docDate}
-                onChange={(e) => setDocDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#E3E9F2] text-xs focus:outline-none focus:ring-2 focus:ring-[#2457C5]/30 focus:border-[#2457C5]"
-              />
-            </div>
-          </div>
-
           {/* High-Visibility Drag & Drop Zone */}
           <div
             onDragEnter={handleDrag}
@@ -404,7 +385,7 @@ function CaseDocumentsContent() {
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".pdf,.png,.jpg,.jpeg,.docx"
+              accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff"
               onChange={(e) => handleFiles(e.target.files)}
               className="hidden"
             />
@@ -419,7 +400,7 @@ function CaseDocumentsContent() {
                   Drag and drop deed PDF files here
                 </h3>
                 <p className="text-xs text-[#66758A]">
-                  Multiple PDFs supported. Page counts and text coordinates are automatically parsed.
+                  PDF, JPEG, PNG or TIFF, several at once. Digital PDFs are read at once; scans are read by OCR (Tamil + English) in the background.
                 </p>
               </div>
 
@@ -436,16 +417,8 @@ function CaseDocumentsContent() {
               </div>
 
               {uploading && (
-                <div className="pt-2 max-w-xs mx-auto space-y-1.5">
-                  <div className="h-2 w-full bg-[#E3E9F2] rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#2457C5] rounded-full transition-all duration-300"
-                      style={{ width: `${uploadProgress}%` }}
-                    />
-                  </div>
-                  <span className="text-[11px] font-mono text-[#2457C5] font-bold">
-                    Extracting deed structure... {uploadProgress}%
-                  </span>
+                <div className="pt-2 max-w-sm mx-auto">
+                  <span className="text-[11px] font-mono text-[#2457C5] font-bold animate-pulse">{uploadLabel}</span>
                 </div>
               )}
             </div>
@@ -460,11 +433,11 @@ function CaseDocumentsContent() {
             <div className="flex items-center gap-2.5">
               <h2 className="text-sm font-extrabold text-[#16325C]">Ingested Case Dossier</h2>
               <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#2457C5] text-xs font-bold border border-[#2457C5]/20">
-                {documents.length} Deeds Ready
+                {readCount} of {documents.length} read
               </span>
             </div>
             <span className="text-xs text-[#66758A] font-medium">
-              Chronologically organized for 30-year devolution
+              {readingCount > 0 ? `${readingCount} being read…` : "Newest upload first"}
             </span>
           </div>
 
@@ -519,7 +492,7 @@ function CaseDocumentsContent() {
                         </td>
 
                         <td className="py-3.5 px-4 font-mono text-[11px] text-[#66758A]">
-                          {doc.registrationNumber || "Unregistered / Draft"}
+                          {doc.registrationNumber || "Doc No. not detected"}
                         </td>
 
                         <td className="py-3.5 px-4 font-mono text-[11px] text-[#66758A]">
@@ -527,15 +500,7 @@ function CaseDocumentsContent() {
                         </td>
 
                         <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-[#16805D]/10 text-[#16805D] border border-[#16805D]/20">
-                              <IconCheckCircle className="w-3 h-3" />
-                              <span>EXTRACTED</span>
-                            </span>
-                            <span className="text-[10px] text-[#66758A] font-mono">
-                              Ready
-                            </span>
-                          </div>
+                          <ReadStatus doc={doc} />
                         </td>
 
                         <td className="py-3.5 px-4 text-right">
@@ -599,11 +564,9 @@ function CaseDocumentsContent() {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between text-[11px] text-[#66758A] bg-[#F7F9FC] p-2 rounded-xl">
-                      <span className="font-mono">{doc.registrationNumber || "Unregistered"}</span>
+                      <span className="font-mono">{doc.registrationNumber || "Doc No. not detected"}</span>
                       <span>{doc.pageCount} pgs ({formatFileSize(doc.fileSizeBytes)})</span>
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#16805D]/10 text-[#16805D]">
-                        <IconCheckCircle className="w-3 h-3" /> EXTRACTED
-                      </span>
+                      <ReadStatus doc={doc} />
                     </div>
                   </div>
                 ))}
@@ -615,17 +578,17 @@ function CaseDocumentsContent() {
         {/* =========================================================================
             5. OBVIOUS NEXT-STEP ACTION CARD
            ========================================================================= */}
-        {documents.length > 0 && (
+        {documents.length > 0 && readingCount === 0 && (
           <div className="p-5 rounded-2xl bg-gradient-to-r from-[#16325C] to-[#1E437C] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md">
             <div className="space-y-0.5">
               <span className="text-[10px] font-bold uppercase tracking-wider text-blue-200">
-                Step 3 Complete &bull; Dossier Indexed
+                Step 3 Complete &bull; Documents Read
               </span>
               <h3 className="font-extrabold text-sm sm:text-base">
-                Ready for AI Title Scrutiny &amp; Boundary Cross-Check
+                Ready for Scrutiny
               </h3>
               <p className="text-xs text-blue-100/80">
-                {documents.length} deed documents extracted. Run the scrutiny engine to verify 30-year chain continuity and schedule boundaries.
+                {readCount} of {documents.length} document(s) read. Run scrutiny to draft flags for the advocate to review. Machine-read values are unconfirmed until checked against the page.
               </p>
             </div>
             <Link
@@ -646,7 +609,8 @@ function CaseDocumentsContent() {
                 <div>
                   <h3 className="font-bold text-sm text-[#16325C]">{previewDoc.fileName}</h3>
                   <p className="text-xs text-[#66758A]">
-                    {previewDoc.docType} &bull; Doc No.: {previewDoc.registrationNumber || "not detected"}
+                    {previewDoc.docType} &bull; Doc No.: {previewDoc.registrationNumber || "not detected"} &bull;{" "}
+                    Read as: {READ_METHOD_LABEL[previewDoc.readMethod || "legacy"] || previewDoc.readMethod}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -697,7 +661,7 @@ function CaseDocumentsContent() {
                     <div className="grid grid-cols-2 gap-3 text-xs">
                       <div className="p-3 rounded-lg bg-white border border-[#E3E9F2]">
                         <span className="text-[10px] text-[#66758A] block font-semibold">Sub-Registrar Office</span>
-                        <span className="font-medium text-[#172B4D]">{previewDoc.subRegistrarOffice || "N/A"}</span>
+                        <span className="font-medium text-[#172B4D]">{previewDoc.subRegistrarOffice || "Not detected"}</span>
                       </div>
                       <div className="p-3 rounded-lg bg-white border border-[#E3E9F2]">
                         <span className="text-[10px] text-[#66758A] block font-semibold">Execution Date</span>

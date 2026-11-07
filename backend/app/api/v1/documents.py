@@ -3,14 +3,15 @@ import re
 import logging
 from typing import List, Optional
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Response, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File, Form, Response, Query, status
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
-from app.db.session import get_db
+from app.db.session import get_db, SessionLocal
 from app.db.models import CaseModel, DocumentModel, DocumentPageModel
 from app.schemas.schemas import DocumentResponse, DocumentPageSnippet
 from app.services.storage_service import storage_service, StorageUnavailableError
 from app.services.pdf_service import pdf_service
+from app.services import ocr_service
 from app.core.security import get_current_user_stub, AuthenticatedUser
 
 logger = logging.getLogger(__name__)
@@ -18,6 +19,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Documents"])
 
 MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB
+# Status while scanned pages are read in the background (an existing allowed value in the DB schema).
+READING_STATUS = "Extracting Text"
 ALLOWED_MAGIC_SIGNATURES = [
     b"%PDF",              # PDF
     b"\xff\xd8\xff",      # JPEG
@@ -62,6 +65,11 @@ def serialize_document(d: DocumentModel, db: Session) -> DocumentResponse:
     snippets = [DocumentPageSnippet(page=p.page_number, text=p.raw_text[:2000]) for p in pages]
 
     file_url = f"/api/v1/documents/{d.id}/content"
+    if d.processing_status == READING_STATUS:
+        read_method = "pending"
+    else:
+        engines = {p.ocr_engine or "legacy" for p in pages}
+        read_method = engines.pop() if len(engines) == 1 else ("none" if not engines else "mixed")
 
     return DocumentResponse(
         id=d.id,
@@ -76,14 +84,74 @@ def serialize_document(d: DocumentModel, db: Session) -> DocumentResponse:
         uploadedAt=d.uploaded_at.isoformat() if d.uploaded_at else datetime.now(timezone.utc).isoformat(),
         status=d.processing_status,
         confidenceScore=d.confidence_score,
+        readMethod=read_method,
         fileUrl=file_url,
         sampleSnippets=snippets,
     )
 
 
+def _extract(file_bytes: bytes):
+    """Runs extraction; returns (page_count, pages, metadata, failed)."""
+    try:
+        page_count, pages_data, metadata = pdf_service.extract_pages_and_metadata(file_bytes)
+        return page_count, pages_data, metadata, False
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[Documents] Text extraction failed: {e}")
+        return 0, [], {}, True
+
+
+def _store_extraction(db: Session, doc: DocumentModel, extraction) -> None:
+    """Writes pages and metadata, and sets status from what was actually read (ADR-0001)."""
+    page_count, pages_data, metadata, failed = extraction
+    readable = (not failed) and any(p.get("ocr_engine") != ocr_service.NOT_READ for p in pages_data)
+    doc.page_count = page_count
+    doc.doc_date = metadata.get("doc_date")  # stays empty when not detected; never today's date
+    doc.registration_number = metadata.get("registration_number")
+    doc.sub_registrar_office = metadata.get("sub_registrar_office")
+    # Share of pages read from the PDF's own text layer (exact). OCR pages count as 0 because
+    # per-page OCR accuracy is not measured (R-36, ADR-0004); readMethod says how pages were read.
+    doc.confidence_score = round(
+        sum(1 for p in pages_data if p.get("ocr_engine") == ocr_service.TEXT_LAYER) / len(pages_data), 3
+    ) if pages_data else 0.0
+    doc.processing_status = "Review Ready" if readable else "Failed"
+    for page in pages_data:
+        db.add(DocumentPageModel(
+            document_id=doc.id,
+            page_number=page["page_number"],
+            raw_text=page["raw_text"],
+            ocr_applied=page.get("ocr_applied", False),
+            ocr_engine=page.get("ocr_engine", "legacy"),
+            crosscheck_text=page.get("crosscheck_text"),
+        ))
+
+
+def read_document_in_background(doc_id: str, file_bytes: bytes) -> None:
+    """Reads a scanned document after the upload response has been sent (P1-04)."""
+    extraction = _extract(file_bytes)
+    db = SessionLocal()
+    try:
+        doc = db.query(DocumentModel).filter(DocumentModel.id == doc_id).first()
+        if not doc:
+            logger.info(f"[Documents] {doc_id} was deleted while it was being read.")
+            return
+        _store_extraction(db, doc, extraction)
+        db.commit()
+        logger.info(f"[Documents] Finished reading {doc_id}: {doc.processing_status}.")
+    except Exception as e:  # noqa: BLE001
+        db.rollback()
+        logger.error(f"[Documents] Could not save the reading of {doc_id}: {e}")
+        doc = db.query(DocumentModel).filter(DocumentModel.id == doc_id).first()
+        if doc:
+            doc.processing_status = "Failed"
+            db.commit()
+    finally:
+        db.close()
+
+
 @router.post("/cases/{case_id}/documents/upload", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
 async def upload_document(
     case_id: str,
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     doc_type: str = Form("Sale Deed / Title Deed"),
     db: Session = Depends(get_db),
@@ -102,56 +170,53 @@ async def upload_document(
     except StorageUnavailableError as e:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e))
 
-    # PyMuPDF page-level extraction & OCR offloaded to worker threadpool
-    extraction_failed = False
-    try:
-        page_count, pages_data, metadata = await run_in_threadpool(
-            pdf_service.extract_pages_and_metadata, file_bytes
-        )
-    except Exception as e:
-        logger.warning(f"[Documents] Text extraction failed for {doc_id}: {e}")
-        extraction_failed = True
-        page_count, pages_data, metadata = 0, [], {}
-
-    # Confidence and status come from what was actually read (ADR-0001); no invented values.
-    page_confidences = [float(p.get("confidence", 0.0)) for p in pages_data]
-    doc_confidence = round(sum(page_confidences) / len(page_confidences), 3) if page_confidences else 0.0
-    readable = (not extraction_failed) and any(c > 0 for c in page_confidences)
-
     new_doc = DocumentModel(
         id=doc_id,
         case_id=case.id,
         file_name=file.filename or "document.pdf",
         storage_path=storage_path,
         doc_type=doc_type,
-        doc_date=metadata.get("doc_date"),  # stays empty when not detected; never today's date
-        registration_number=metadata.get("registration_number"),
-        sub_registrar_office=metadata.get("sub_registrar_office"),
-        page_count=page_count,
+        page_count=0,
         file_size_bytes=len(file_bytes),
-        processing_status="Review Ready" if readable else "Failed",
-        confidence_score=doc_confidence,
+        processing_status="Uploaded",
+        confidence_score=0.0,
     )
     db.add(new_doc)
-    db.flush()
-
-    # Save extracted pages
-    for page in pages_data:
-        p_model = DocumentPageModel(
-            document_id=new_doc.id,
-            page_number=page["page_number"],
-            raw_text=page["raw_text"],
-            ocr_applied=page.get("ocr_applied", False),
-        )
-        db.add(p_model)
-
-    # Auto-advance case status if Intake
     if case.status == "Intake":
         case.status = "Document Processing"
 
-    db.commit()
+    # Digital PDFs (every page has a text layer) are read now. Scans need OCR, which takes
+    # seconds per page, so they are read after the response; the client polls the status.
+    if await run_in_threadpool(pdf_service.needs_ocr, file_bytes):
+        new_doc.processing_status = READING_STATUS
+        db.commit()
+        background_tasks.add_task(read_document_in_background, new_doc.id, file_bytes)
+    else:
+        db.flush()
+        _store_extraction(db, new_doc, await run_in_threadpool(_extract, file_bytes))
+        db.commit()
+
     db.refresh(new_doc)
     return serialize_document(new_doc, db)
+
+
+def mark_interrupted_reads(older_than_minutes: int = 10) -> int:
+    """
+    At startup: documents left in READING_STATUS by a restart are marked Failed, so they are
+    not shown as "being read" forever. Re-upload them. (A job queue replaces this in Phase 2.)
+    """
+    from datetime import timedelta
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=older_than_minutes)
+    db = SessionLocal()
+    try:
+        stuck = [d for d in db.query(DocumentModel).filter(DocumentModel.processing_status == READING_STATUS).all()
+                 if d.uploaded_at is None or (d.uploaded_at.replace(tzinfo=d.uploaded_at.tzinfo or timezone.utc) < cutoff)]
+        for d in stuck:
+            d.processing_status = "Failed"
+        db.commit()
+        return len(stuck)
+    finally:
+        db.close()
 
 
 @router.get("/documents", response_model=List[DocumentResponse])
@@ -248,6 +313,8 @@ def get_document_pages(
             "pageNumber": p.page_number,
             "rawText": p.raw_text,
             "ocrApplied": p.ocr_applied,
+            "ocrEngine": p.ocr_engine or "legacy",
+            "crosscheckText": p.crosscheck_text,
         }
         for p in pages
     ]

@@ -76,6 +76,8 @@ export interface CaseDocument {
   uploadedAt: string;
   status: DocumentProcessingStatus;
   confidenceScore: number;
+  /** How the server read the pages: text_layer, tesseract, gemini, rapidocr, mixed, none, legacy, pending (P1-04). */
+  readMethod?: string;
   isSupplementary?: boolean;
   sampleSnippets?: Array<{ page: number; text: string }>;
   fileUrl?: string;

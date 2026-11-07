@@ -527,7 +527,7 @@ export async function uploadDocumentToBackend(
  */
 export async function fetchDocumentPagesFromBackend(
   docId: string
-): Promise<ApiResponse<Array<{ pageNumber: number; rawText: string; ocrApplied: boolean }>>> {
+): Promise<ApiResponse<Array<{ pageNumber: number; rawText: string; ocrApplied: boolean; ocrEngine?: string; crosscheckText?: string | null }>>> {
   try {
     const headers = await getAuthHeaders();
     const res = await fetch(`${API_BASE_URL}/api/v1/documents/${encodeURIComponent(docId)}/pages`, {

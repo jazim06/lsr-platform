@@ -39,6 +39,7 @@ Backend (Python 3.12):
 cd backend
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\Activate.ps1
 pip install --prefer-binary -r requirements.txt     # see "Known traps" for why --prefer-binary
+python -m app.tools.fetch_tessdata                  # Tamil + English OCR models into backend/tessdata (git-ignored)
 cp .env.example .env                                # then set SUPABASE_URL; leave DATABASE_URL empty for local SQLite
 uvicorn app.main:app --reload --port 8000           # check http://localhost:8000/health
 pytest -q                                           # local SQLite unless DATABASE_URL is set
@@ -76,6 +77,8 @@ npm run build
 - Schema lives in two places: the backend creates tables at startup (`Base.metadata.create_all`) **and** there are SQL migrations. Any column change needs a migration file in `supabase/migrations/`, and a local SQLite file (`backend/lsr_local.db`) must be deleted to pick it up. Consolidation is planned for Phase 3.
 - Install backend packages with `pip install --prefer-binary`. Newer PyMuPDF (2.x) has no prebuilt package for Intel (x86_64) Macs, so plain `pip install` downloads the source and compiles MuPDF for 20+ minutes. `--prefer-binary` picks the newest prebuilt version (1.28.x).
 - Run `uvicorn` only with the venv active and its packages installed (`which uvicorn` must point into `backend/.venv`). Otherwise the shell falls back to a system `uvicorn` that cannot import the app: the port opens, the worker crashes, and the browser times out instead of showing an error.
+- Scanned documents are read in a background task after the upload response (status `Extracting Text`). Code that reads pages must handle documents still being read; scrutiny returns 409 for them.
+- Never trust a PDF's Tamil text layer blindly: some fonts extract as junk (`text_layer_is_garbled` in `pdf_service`). Legacy ASCII Tamil fonts (Bamini etc.) are not detected yet.
 - google-genai `HttpOptions(timeout=...)` is in **milliseconds**. Use `gemini_timeout_ms()` in `ai_scrutiny_service`; `timeout=15.0` meant 15 ms and the AI never ran (R-38).
 - Vision-model OCR invents values where the image is blurred (R-39). Never treat a machine-read number, date, name or survey number as confirmed; see ADR-0004.
 - The environment variable is `APP_ENV` (`ENVIRONMENT` is accepted as an alias). `DEBUG` defaults to off and is forced off in production.

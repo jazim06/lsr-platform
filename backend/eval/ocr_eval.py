@@ -37,22 +37,36 @@ def normalise(text: str) -> str:
 
 # ---------------------------------------------------------------- engines
 def rapidocr_engine(image_path: Path, _opts: argparse.Namespace) -> str:
-    """The current production path: backend pdf_service (PyMuPDF text layer, else RapidOCR)."""
+    """RapidOCR alone (the pre-P1-04 production OCR; no Tamil model)."""
+    import pymupdf
+    from app.services import ocr_service
+    pdf = pymupdf.open("pdf", pymupdf.open(image_path).convert_to_pdf())
+    return ocr_service.rapidocr_page(pdf[0])
+
+
+def production_engine(image_path: Path, opts: argparse.Namespace) -> str:
+    """The full app pipeline (pdf_service: text layer, else the configured OCR engines)."""
+    from app.core.config import settings
     from app.services.pdf_service import pdf_service
+    if opts.tessdata:
+        settings.TESSDATA_DIR = str(opts.tessdata)
     _n, pages, _meta = pdf_service.extract_pages_and_metadata(image_path.read_bytes())
     return "\n".join(p.get("raw_text", "") for p in pages)
 
 
 def tesseract_engine(image_path: Path, opts: argparse.Namespace) -> str:
-    """Tesseract built into PyMuPDF. Needs tam/eng .traineddata files in --tessdata."""
+    """The production Tesseract path (app/services/ocr_service.tesseract_page)."""
     import pymupdf
-    if not opts.tessdata:
-        raise SystemExit("--tessdata is required for the tesseract engine")
+    from app.core.config import settings
+    from app.services import ocr_service
+    if opts.tessdata:
+        settings.TESSDATA_DIR = str(opts.tessdata)
+    if not ocr_service.tessdata_dir():
+        raise SystemExit("Tesseract language files not found: pass --tessdata or set TESSDATA_DIR")
+    settings.OCR_TESSERACT_LANGS = opts.tesseract_lang
     img = pymupdf.open(image_path)
     pdf = pymupdf.open("pdf", img.convert_to_pdf())
-    page = pdf[0]
-    tp = page.get_textpage_ocr(language=opts.tesseract_lang, dpi=opts.dpi, full=True, tessdata=str(opts.tessdata))
-    return page.get_text(textpage=tp)
+    return ocr_service.tesseract_page(pdf[0])
 
 
 GEMINI_OCR_PROMPT = """Transcribe all text in this document image exactly as printed, in reading order.
@@ -103,6 +117,7 @@ def gemini_engine(image_path: Path, opts: argparse.Namespace) -> str:
 ENGINES: Dict[str, Callable[[Path, argparse.Namespace], str]] = {
     "rapidocr": rapidocr_engine,
     "tesseract": tesseract_engine,
+    "production": production_engine,
     "gemini": gemini_engine,
 }
 
@@ -181,7 +196,6 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--samples", type=Path, required=True, help="folder with the sample images (outside the repo)")
     ap.add_argument("--tessdata", type=Path, help="folder with tam.traineddata and eng.traineddata")
     ap.add_argument("--tesseract-lang", default="tam+eng")
-    ap.add_argument("--dpi", type=int, default=300)
     ap.add_argument("--engines", default="rapidocr,tesseract",
                     help="comma-separated; 'gemini' sends the images to Google")
     ap.add_argument("--gemini-model", help="pin one Gemini model (default: GEMINI_MODEL, then the fallbacks)")
