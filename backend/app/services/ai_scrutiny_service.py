@@ -1,5 +1,6 @@
 import json
 import re
+import time
 import logging
 from datetime import date, datetime, timedelta
 from typing import List, Dict, Any, Optional, Tuple
@@ -48,6 +49,60 @@ VALID_CATEGORIES = {
 FALLBACK_CATEGORY = "Other Observation"
 
 VALID_SEVERITIES = {"critical", "warning", "info"}
+
+# ---------------------------------------------------------------- Gemini call policy (P1-11)
+# Seconds between retries of the same model on a transient error (503 overloaded, 429 rate limit).
+_RETRY_BACKOFF_SECONDS = (1.0, 3.0)
+_sleep = time.sleep  # patched in tests
+_clock = time.monotonic  # patched in tests
+_MIN_ATTEMPT_SECONDS = 5.0  # don't start an attempt with less time than this left in the budget
+
+_TIMEOUT_ERRORS = {"ConnectTimeout", "ReadTimeout", "WriteTimeout", "PoolTimeout", "TimeoutException"}
+_TRANSIENT_TRANSPORT_ERRORS = {"ConnectError", "ReadError", "RemoteProtocolError", "NetworkError"}
+
+
+def gemini_model_chain(primary: Optional[str] = None) -> List[str]:
+    """Primary model first, then GEMINI_FALLBACK_MODELS (comma-separated), without duplicates."""
+    chain: List[str] = []
+    for name in [primary or settings.GEMINI_MODEL or "gemini-3.8-flash", *settings.GEMINI_FALLBACK_MODELS.split(",")]:
+        name = name.strip()
+        if name and name not in chain:
+            chain.append(name)
+    return chain
+
+
+def gemini_timeout_ms(remaining_seconds: Optional[float] = None) -> int:
+    """
+    Per-attempt timeout in milliseconds: google-genai's HttpOptions.timeout is in ms
+    (R-38: the old 15.0 meant 15 ms). Never longer than what is left of the total budget.
+    """
+    seconds = max(1.0, float(settings.GEMINI_TIMEOUT_SECONDS))
+    if remaining_seconds is not None:
+        seconds = max(1.0, min(seconds, remaining_seconds))
+    return int(seconds * 1000)
+
+
+def classify_gemini_error(err: Exception) -> str:
+    """
+    'retry'      - transient on this model (overloaded, rate limited, dropped connection)
+    'next_model' - this model cannot serve the request (retired, timed out, rejected the request)
+    'stop'       - no model will work (bad or unauthorised API key)
+    """
+    code = getattr(err, "code", None)
+    if isinstance(code, int):
+        if code == 504:
+            return "next_model"  # deadline exceeded: the model is too slow right now; retrying costs a full timeout
+        if code == 429 or code >= 500:
+            return "retry"
+        if code in (401, 403):
+            return "stop"
+        return "next_model"
+    name = type(err).__name__
+    if name in _TIMEOUT_ERRORS:
+        return "next_model"
+    if name in _TRANSIENT_TRANSPORT_ERRORS:
+        return "retry"
+    return "next_model"
 
 # Search period used by the EC rule. Phase 1 replaces this with each bank's checklist.
 REQUIRED_EC_YEARS = 30
@@ -172,7 +227,7 @@ class AiScrutinyService:
                     model_name=chosen_model,
                 )
                 if findings:
-                    logger.info(f"[AiScrutinyService] Generated {len(findings)} findings via Gemini ({chosen_model}).")
+                    logger.info(f"[AiScrutinyService] Generated {len(findings)} findings via Gemini ({findings[0].get('ai_model', chosen_model)}).")
                     for f in findings:
                         f["detection_source"] = "gemini"
                     return findings
@@ -199,16 +254,20 @@ class AiScrutinyService:
         documents_with_pages: List[Dict[str, Any]],
         model_name: Optional[str] = None,
     ) -> Optional[List[Dict[str, Any]]]:
-        """Calls Google Gemini API with structured JSON output and grounding verification."""
-        effective_model = model_name or settings.GEMINI_MODEL or "gemini-3.8-flash"
+        """
+        Calls Gemini with structured JSON output and grounding verification.
+        Tries the primary model, retrying transient errors, then each fallback model (P1-11).
+        Returns None when no model produced a usable answer; the caller then runs the rule
+        engine and labels its findings as such (P0-04).
+        """
         try:
             from google import genai
             from google.genai import types
+        except Exception as err:
+            logger.warning(f"[AiScrutinyService] google-genai is not available: {err}")
+            return None
 
-            http_opts = types.HttpOptions(timeout=15.0) if hasattr(types, "HttpOptions") else None
-            client = genai.Client(api_key=api_key, http_options=http_opts)
-
-            user_prompt = f"""
+        user_prompt = f"""
 Schedule Property Details:
 - Borrower: {case_data.get('borrower_name')}
 - Property Type: {case_data.get('property_type')}
@@ -222,78 +281,117 @@ Please scrutinize the title for 30-year continuity, boundary variances, encumbra
 Respond in valid JSON format with a list of 'findings'.
 """
 
-            gen_config = types.GenerateContentConfig(
-                system_instruction=SYSTEM_LEGAL_PROMPT,
-                response_mime_type="application/json",
-                temperature=0.1,
-            )
-            if hasattr(types, "ThinkingConfig"):
-                gen_config.thinking_config = types.ThinkingConfig(thinking_budget=0)
+        gen_config = types.GenerateContentConfig(
+            system_instruction=SYSTEM_LEGAL_PROMPT,
+            response_mime_type="application/json",
+            temperature=0.1,
+        )
+        if hasattr(types, "ThinkingConfig"):
+            gen_config.thinking_config = types.ThinkingConfig(thinking_budget=0)
 
-            response = client.models.generate_content(
-                model=effective_model,
-                contents=user_prompt,
-                config=gen_config,
-            )
+        client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=gemini_timeout_ms()))
 
-            if response.text:
-                data = json.loads(response.text)
-                findings = data.get("findings", data if isinstance(data, list) else [])
-                results = []
-                for idx, f in enumerate(findings):
-                    # Robust document matching: exact or substring match
-                    given_doc_name = (f.get("source_doc_name") or "").strip()
-                    matched_doc = next((d for d in documents_with_pages if d["file_name"].lower() == given_doc_name.lower()), None)
-                    if not matched_doc and given_doc_name and documents_with_pages:
-                        matched_doc = next((d for d in documents_with_pages if given_doc_name.lower() in d["file_name"].lower() or d["file_name"].lower() in given_doc_name.lower()), None)
+        retries = max(0, int(settings.GEMINI_RETRIES))
+        deadline = _clock() + max(1.0, float(settings.GEMINI_TOTAL_BUDGET_SECONDS))
+        for model in gemini_model_chain(model_name):
+            for attempt in range(retries + 1):
+                remaining = deadline - _clock()
+                if remaining < _MIN_ATTEMPT_SECONDS:
+                    logger.warning("[AiScrutinyService] Gemini time budget used up; running the rule engine instead.")
+                    return None
+                attempt_config = gen_config.model_copy(
+                    update={"http_options": types.HttpOptions(timeout=gemini_timeout_ms(remaining))})
+                try:
+                    response = client.models.generate_content(model=model, contents=user_prompt, config=attempt_config)
+                except Exception as err:
+                    action = classify_gemini_error(err)
+                    if action == "retry" and attempt < retries:
+                        wait = _RETRY_BACKOFF_SECONDS[min(attempt, len(_RETRY_BACKOFF_SECONDS) - 1)]
+                        if deadline - _clock() - wait < _MIN_ATTEMPT_SECONDS:
+                            logger.warning(f"[AiScrutinyService] Gemini '{model}' transient error ({err}); no time left to retry.")
+                            break
+                        logger.warning(f"[AiScrutinyService] Gemini '{model}' transient error ({err}); retry {attempt + 1}/{retries} in {wait}s.")
+                        _sleep(wait)
+                        continue
+                    if action == "stop":
+                        logger.warning(f"[AiScrutinyService] Gemini rejected the API key ({err}). Not trying other models.")
+                        return None
+                    logger.warning(f"[AiScrutinyService] Gemini '{model}' unavailable ({err}); trying the next model.")
+                    break
 
-                    # Unmatched findings stay unlinked; pinning them to the first document
-                    # sent the advocate to the wrong page (R-05). Grounding below may still link them.
-                    target_doc_id = matched_doc["id"] if matched_doc else None
-                    target_doc_name = matched_doc["file_name"] if matched_doc else "Not linked to a document"
-
-                    raw_cat = f.get("category") or FALLBACK_CATEGORY
-                    cat = raw_cat if raw_cat in VALID_CATEGORIES else FALLBACK_CATEGORY
-                    raw_sev = (f.get("severity") or "warning").lower()
-                    sev = raw_sev if raw_sev in VALID_SEVERITIES else "warning"
-
-                    raw_conf = f.get("ai_confidence", 0.95)
-                    try:
-                        conf = min(1.0, max(0.0, float(raw_conf)))
-                    except Exception:
-                        conf = 0.95
-
-                    # Clamp page number to valid positive integer
-                    try:
-                        page_num = max(1, int(f.get("page_number") or 1))
-                    except Exception:
-                        page_num = 1
-
-                    raw_finding = {
-                        "title": f.get("title", f"Discrepancy #{idx+1}"),
-                        "category": cat,
-                        "severity": sev,
-                        "description": f.get("description", ""),
-                        "source_doc_id": target_doc_id,
-                        "source_doc_name": target_doc_name,
-                        "page_number": page_num,
-                        "evidence_snippet": f.get("evidence_snippet", ""),
-                        "ai_confidence": conf,
-                        "suggested_query_text": f.get("suggested_query_text", ""),
-                        "lawyer_decision": "pending",
-                        "lawyer_notes": "",
-                        "is_ai_generated": True,
-                    }
-
-                    # Grounding verification filter
-                    grounded = AiScrutinyService._verify_and_ground_finding(raw_finding, documents_with_pages)
-                    if grounded:
-                        results.append(grounded)
-
+                if not response.text:
+                    logger.warning(f"[AiScrutinyService] Gemini '{model}' returned an empty response; trying the next model.")
+                    break
+                try:
+                    results = AiScrutinyService._parse_gemini_findings(response.text, documents_with_pages)
+                except (ValueError, TypeError, AttributeError) as err:
+                    logger.warning(f"[AiScrutinyService] Gemini '{model}' returned unusable JSON ({err}); trying the next model.")
+                    break
+                logger.info(f"[AiScrutinyService] Gemini answered with model '{model}' (attempt {attempt + 1}).")
+                for r in results:
+                    r["ai_model"] = model
                 return results
-        except Exception as err:
-            logger.warning(f"[AiScrutinyService] Gemini execution error with model '{effective_model}': {err}")
-            return None
+        return None
+
+    @staticmethod
+    def _parse_gemini_findings(text: str, documents_with_pages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Turns Gemini's JSON into grounded findings. Raises ValueError on unusable JSON."""
+        data = json.loads(text)
+        findings = data if isinstance(data, list) else data.get("findings", [])
+        if not isinstance(findings, list):
+            raise ValueError("'findings' is not a list")
+        results = []
+        for idx, f in enumerate(findings):
+            # Robust document matching: exact or substring match
+            given_doc_name = (f.get("source_doc_name") or "").strip()
+            matched_doc = next((d for d in documents_with_pages if d["file_name"].lower() == given_doc_name.lower()), None)
+            if not matched_doc and given_doc_name and documents_with_pages:
+                matched_doc = next((d for d in documents_with_pages if given_doc_name.lower() in d["file_name"].lower() or d["file_name"].lower() in given_doc_name.lower()), None)
+
+            # Unmatched findings stay unlinked; pinning them to the first document
+            # sent the advocate to the wrong page (R-05). Grounding below may still link them.
+            target_doc_id = matched_doc["id"] if matched_doc else None
+            target_doc_name = matched_doc["file_name"] if matched_doc else "Not linked to a document"
+
+            raw_cat = f.get("category") or FALLBACK_CATEGORY
+            cat = raw_cat if raw_cat in VALID_CATEGORIES else FALLBACK_CATEGORY
+            raw_sev = (f.get("severity") or "warning").lower()
+            sev = raw_sev if raw_sev in VALID_SEVERITIES else "warning"
+
+            raw_conf = f.get("ai_confidence", 0.95)
+            try:
+                conf = min(1.0, max(0.0, float(raw_conf)))
+            except Exception:
+                conf = 0.95
+
+            # Clamp page number to valid positive integer
+            try:
+                page_num = max(1, int(f.get("page_number") or 1))
+            except Exception:
+                page_num = 1
+
+            raw_finding = {
+                "title": f.get("title", f"Discrepancy #{idx+1}"),
+                "category": cat,
+                "severity": sev,
+                "description": f.get("description", ""),
+                "source_doc_id": target_doc_id,
+                "source_doc_name": target_doc_name,
+                "page_number": page_num,
+                "evidence_snippet": f.get("evidence_snippet", ""),
+                "ai_confidence": conf,
+                "suggested_query_text": f.get("suggested_query_text", ""),
+                "lawyer_decision": "pending",
+                "lawyer_notes": "",
+                "is_ai_generated": True,
+            }
+
+            # Grounding verification filter
+            grounded = AiScrutinyService._verify_and_ground_finding(raw_finding, documents_with_pages)
+            if grounded:
+                results.append(grounded)
+
+        return results
 
     @staticmethod
     def _verify_and_ground_finding(
