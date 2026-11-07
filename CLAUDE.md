@@ -15,7 +15,7 @@ AI-assisted legal scrutiny for a **Tamil Nadu** bank-empanelled advocate. A bank
 
 1. **Never state an unverified legal fact.** Code must not produce findings, report text, evidence, dates or confidence scores that no advocate wrote and no code actually checked. Unknown stays visibly unknown; empty stays visibly empty. See [ADR-0001](docs/decisions/0001-no-unverified-legal-statements.md).
 2. **The advocate decides.** Nothing goes to the bank, and no report is final, without an explicit advocate action. AI output is always a draft. See [ADR-0002](docs/decisions/0002-opinion-pending-and-sign-gate.md).
-3. **Tamil Nadu first.** Use TN document types and terms (patta, chitta, adangal, FMB, EC Form 15/16, DTCP/CMDA). Tamil text must survive every step of the pipeline. Karnataka terms still in the code are legacy and are replaced in Phase 1.
+3. **Tamil Nadu first.** Use TN document types and terms (patta, chitta, adangal, FMB, EC Form 15/16, DTCP/CMDA). Tamil text must survive every step of the pipeline. Document types and terms live in `backend/app/core/tn_documents.py` (mirrored in `frontend/src/lib/document-types.ts`); a test fails if Karnataka terms (Khata, RTC, BBMP…) come back.
 4. **Fail closed.** In production, never silently fall back (storage, database, AI). Tell the user what failed. See [ADR-0003](docs/decisions/0003-fail-closed-infrastructure-and-header-only-auth.md).
 5. **Auth tokens only in the `Authorization` header.** Never in URLs, logs or local files.
 6. **No real client documents** in the repo, test fixtures, logs or screenshots.
