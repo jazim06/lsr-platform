@@ -1,0 +1,31 @@
+{
+  "doc_type": "Patta transfer order (Tahsildar)",
+  "language": "ta+en",
+  "note": "Printed form labels, place names and the officer's designation only. Names and table values are blurred in the source and are not used.",
+  "terms": [
+    "சென்னை மாவட்டம்",
+    "அம்பத்தூர் வட்டம்",
+    "பட்டா மாறுதல் செய்து உத்தரவிடப்படுகிறது",
+    "பதிவு மாற்றத்திற்கு முன்",
+    "பதிவு மாற்றத்திற்கு பின்",
+    "வட்டத்தின் பெயர்",
+    "தெருவின் பெயர்",
+    "கதவு எண்",
+    "வார்டு பெயர்",
+    "பிளாக் எண்",
+    "நகர அளவை எண்",
+    "உட்பிரிவு எண்",
+    "பழைய புல எண்",
+    "வகைப்பாடு",
+    "பரப்பு",
+    "தீர்வை",
+    "நில உரிமையாளர் பெயர்",
+    "பெறுநர்",
+    "நகல்",
+    "Digital Signature",
+    "Zonal Deputy Tahsildar",
+    "Ambattur",
+    "Chennai",
+    "ஆவணங்களில் உரிய மாறுதல்கள் மேற்கொள்ளும் பொருட்டு"
+  ]
+}

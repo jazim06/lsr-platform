@@ -1,0 +1,103 @@
+# Phase 1 — Tamil Nadu and real data
+
+- **Started:** 2026-11-07 · **Branch:** `phase-1/tamil-nadu-real-data` · **Status:** in progress
+- **Goal:** the platform reads real Tamil Nadu documents (Tamil and English, typed and scanned) and checks them against what the advocate's banks actually require.
+- **Exit criteria:** see [ROADMAP.md](../ROADMAP.md#phase-1--tamil-nadu-and-real-data-12-weeks).
+
+## Measured baseline (2026-11-07)
+
+Public Tamil Nadu sample documents: patta/chitta, A-register, EC (bilingual and Tamil-only), patta transfer order. Scored with [`backend/eval/ocr_eval.py`](../../backend/eval/README.md) against answer keys of printed labels and place names (130 terms).
+
+| Engine | Tamil terms read | Latin/number terms read | EC periods read correctly |
+|---|---|---|---|
+| RapidOCR (current production path) | **0 / 102 (0%)** | 24 / 28 (86%) | 1 / 2 |
+| Tesseract `tam+eng` (built into PyMuPDF), before P1-05 | 66 / 102 (65%) | 21 / 28 (75%) | 1 / 2 |
+| Tesseract `tam+eng`, after P1-05 | 66 / 102 (65%) | 21 / 28 (75%) | **2 / 2** |
+
+Findings:
+- RapidOCR's model has no Tamil. It turns Tamil into Latin and Chinese junk ("ficmiounajacauug", "山") **and reports 0.66–0.98 confidence** on that junk (R-36).
+- Tesseract reads most labels and place names (மாவட்டம் : சென்னை, வட்டம் : மதுரவாயல்). It confuses similar letters (த→க, கி→ங) and drops spaces. It is weaker on dense EC tables. 65% is not good enough to rely on.
+- The Tamil EC states its period as "01-Jan-2015 (முதல்) 22-Jan-2025 வரை". The Phase 0 parser only knew "to/till/-" and missed it even when OCR was correct (fixed: P1-05).
+
+## Tasks
+
+### [x] P1-02 OCR evaluation harness and public sample set v0
+
+- **Problem:** R-24. Engine choices were being made without measurement, on English fixtures only.
+- **Change:**
+  - `backend/eval/`: `ocr_eval.py` (pluggable engines; term recall split by script; EC-period check), `fetch_samples.py`, `samples.tsv` (15 public TN samples with source URLs), and 5 answer keys in `ground_truth/`.
+  - Sample images are kept outside the repo.
+- **Evidence:** the baseline table above. `fetch_samples` re-downloads all 15 files byte-identical, and refuses to write inside the repo.
+
+### [x] P1-05 Tamil EC search period
+
+- **Problem:** Tamil ECs write "<date> (முதல்) <date> வரை". The EC rule reported "could not be read" on a perfectly read Tamil EC.
+- **Change:** `find_ec_period` also matches "<date> … <date> வரை" (up to 20 characters between the dates, so a garbled "(முதல்)" is tolerated) and "<date> முதல் <date>". The second date may not be cut short.
+- **Evidence:** `tests/test_phase1_ec_period.py` (7 tests), including the exact garbled Tesseract line from the public sample. EC periods on the samples: 1/2 → 2/2. Full suite: 120 passed, 2 skipped.
+
+### [x] P1-01 Remove unverified claims from the landing page (R-35)
+
+- **Change:**
+  - Landing page: "verified page citations", "Certified LSR Generation", "digital advocate sign-off", "Bank-Standard 30-Year Chain Scrutiny" and "Statutory Advocate Opinion Standards" are replaced with what the product does today. It now says "The system drafts. The advocate decides.", says that Tamil scans are not read yet, and says DSC is not supported.
+  - Case overview: "Certified LSR / Signed & Certified" becomes "Legal Scrutiny Report / Approved for issue". An empty Khata number shows "Not provided" instead of the invented "Registered".
+- **Evidence:** `tsc` clean; ESLint unchanged at the 6/1 baseline (none in the changed files); `next build` OK. A grep for the removed phrases in `frontend/src` finds none. The Khata/BBMP fields remain and are replaced in P1-06.
+
+### [ ] P1-03 OCR engine decision (ADR-0004)
+
+- Candidates:
+  - **Tesseract** (local, free, 65% today). Try preprocessing (binarise, deskew, upscale), `tam` alone, and page-segmentation modes.
+  - **Gemini** vision on page images. Already in the stack; needs `GEMINI_API_KEY`.
+  - **Google Document AI** OCR.
+  - **Claude** vision.
+- Cloud engines run only after P1-09 allows sending these samples.
+- Decide on: Tamil term recall on the eval set (target ≥ 90% of answer-key terms), EC-period accuracy, seconds per page, cost per case, and data handling.
+- Record the decision and numbers in ADR-0004.
+
+### [ ] P1-04 Fix the extraction path (R-02, R-36)
+
+- The text-layer check counts Tamil letters, not just `a-zA-Z0-9`. A page with a good text layer is never replaced by OCR.
+- OCR renders at 300 DPI and uses the engine chosen in P1-03.
+- Page confidence must mean something. Until a Tamil-capable engine is in production, OCR'd pages are labelled "scanned — Tamil not read yet" instead of showing RapidOCR's score.
+- Tests: Tamil text-layer PDF kept intact (R-02 repro); Tamil scan produces Tamil text; no confidence shown for an engine that cannot read the page's script.
+
+### [ ] P1-06 Tamil Nadu document types and vocabulary (R-01)
+
+- Replace the Karnataka document types (Khata, RTC, BBMP) with TN ones, each with Tamil and English names:
+  - sale deed (கிரைய ஆவணம்), settlement, partition, release, gift, will, legal-heir certificate (வாரிசு சான்றிதழ்)
+  - patta/chitta, A-register, adangal, FMB, TSLR
+  - EC Form 15/16, property tax receipt, DTCP/CMDA layout and building approvals, power of attorney
+- Classification keywords in Tamil and English.
+- Prompts and rule texts use TN terms.
+
+### [ ] P1-07 Bank × property-type checklists (needs the advocate)
+
+Store each bank's required-document list per property type (e.g. house site, flat, agricultural land, inherited property) in the database. The missing-document rule uses it instead of the hardcoded list.
+
+### [ ] P1-08 Tamil text in generated PDFs
+
+Embed a Tamil-capable font (Noto Sans Tamil, OFL licence) in the LSR and bank-letter PDFs. ReportLab's Helvetica prints Tamil as boxes. Add the chamber's "place" field.
+
+### [ ] P1-09 Data-handling decision for documents and AI (R-20, needs the advocate)
+
+Before any client document or sample goes to a cloud OCR/AI service, settle what the advocate's bank empanelment terms allow:
+- India-region processing
+- retention and training opt-out
+- whether sending documents to a third party needs consent
+
+Record the answer in an ADR.
+
+### [ ] P1-10 Real anonymised cases → evaluation set v1 (needs the advocate)
+
+5 cases first, then 20–30. For each case collect the documents received, the advocate's queries to the bank, and the final LSR. Anonymise before they reach any developer machine. Add full transcriptions for a character error rate, and check the missing-document checklist against his real queries.
+
+## Inputs needed from the advocate
+
+1. 5 anonymised past cases (documents, his queries, his LSR). Later 20–30.
+2. Each bank's document checklist per property type, and its LSR format.
+3. What the bank empanelment terms say about sending documents to cloud services (P1-09).
+4. The formats he actually receives: TNREGINET EC PDFs (digital) or scans of printouts? Typed or handwritten deeds?
+
+## Phase log
+
+- 2026-11-07 — Phase opened. Found 15 public TN sample documents and built the evaluation harness (P1-02). Baseline: RapidOCR reads 0% of Tamil terms; Tesseract `tam+eng` reads 65%. Fixed the Tamil EC period (P1-05). Found R-36 (meaningless OCR confidence on Tamil). Removed the landing-page claims (P1-01).
+- 2026-11-07 — P1-01, P1-02 and P1-05 merged to `main` at the owner's request; the rest of Phase 1 continues on `phase-1/tamil-nadu-real-data`.

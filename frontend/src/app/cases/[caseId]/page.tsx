@@ -260,9 +260,9 @@ function CaseDetailContent() {
                     4
                   </div>
                   <div>
-                    <span className="font-bold text-[#172B4D] block text-xs">Certified LSR</span>
+                    <span className="font-bold text-[#172B4D] block text-xs">Legal Scrutiny Report</span>
                     <span className="text-[11px] text-[#66758A]">
-                      {currentCase.status === "Completed" ? "Signed & Certified" : "Draft Opinion"}
+                      {currentCase.status === "Completed" ? "Approved for issue" : "Draft"}
                     </span>
                   </div>
                 </div>
@@ -289,7 +289,7 @@ function CaseDetailContent() {
                   </div>
                   <div>
                     <span className="text-[#66758A] block font-semibold text-[10px] uppercase">Khata Assessment</span>
-                    <span className="font-mono text-[#172B4D]">{currentCase.khataNumber || "Registered"}</span>
+                    <span className="font-mono text-[#172B4D]">{currentCase.khataNumber || "Not provided"}</span>
                   </div>
                   <div>
                     <span className="text-[#66758A] block font-semibold text-[10px] uppercase">Assigned Advocate</span>

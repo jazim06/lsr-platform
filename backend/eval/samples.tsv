@@ -1,0 +1,16 @@
+file	doc_type	language	answer_key	source_url
+mp_patta_chitta.jpg	Patta / Chitta	ta	yes	https://mp-sample-docs.s3.ap-south-1.amazonaws.com/tn/TN_PATTA_CHITTA.jpg
+mp_a_register.jpg	A-Register extract	ta	yes	https://mp-sample-docs.s3.ap-south-1.amazonaws.com/tn/TN_A_REGISTER_EXTRACT.jpg
+mp_ec.jpg	Encumbrance Certificate (bilingual)	ta+en	yes	https://mp-sample-docs.s3.ap-south-1.amazonaws.com/tn/TN_EC.jpg
+mp_ec_signed.jpg	Encumbrance Certificate (Tamil)	ta	yes	https://mp-sample-docs.s3.ap-south-1.amazonaws.com/tn/TN_SIGNED_EC.jpg
+mp_patta_order.jpg	Patta transfer order	ta+en	yes	https://mp-sample-docs.s3.ap-south-1.amazonaws.com/tn/tn-patta-order-sample-document.jpg
+mp_fmb.jpg	FMB sketch	ta	no	https://mp-sample-docs.s3.ap-south-1.amazonaws.com/tn/TN_FMB.jpg
+mp_tslr.jpg	TSLR extract	ta+en	no	https://mp-sample-docs.s3.ap-south-1.amazonaws.com/tn/TN_TSLR.jpg
+mp_certified_copy.jpg	Certified copy of a deed (stamp paper, Tamil, handwriting)	ta+en	no	https://mp-sample-docs.s3.ap-south-1.amazonaws.com/tn/TN_CC.jpg
+mp_property_tax.jpg	Property tax receipt	ta+en	no	https://mp-sample-docs.s3.ap-south-1.amazonaws.com/tn/property-tax-receipt-tamil-nadu-sample-document.jpg
+mp_loan_docs.jpg	Loan documents	en	no	https://mp-sample-docs.s3.ap-south-1.amazonaws.com/tn/tamil-nadu-loan-documents-sample.jpg
+if_patta.jpg	Patta (older format)	ta	no	https://img.indiafilings.com/learn/wp-content/uploads/2018/04/Patta-Sample.jpg
+if_chitta.jpg	Chitta (older format)	ta	no	https://img.indiafilings.com/learn/wp-content/uploads/2018/04/Chitta-Sample.jpg
+if_digital_patta_chitta.jpg	Digital patta/chitta copy	ta	no	https://img.indiafilings.com/learn/wp-content/uploads/2018/04/Digital-Patta-Chitta-Copy.jpg
+sy_online_patta.png	Online patta	ta	no	https://www.squareyards.com/blog/wp-content/uploads/2021/09/online-patta-1.png
+sy_online_chitta.png	Online chitta	ta	no	https://www.squareyards.com/blog/wp-content/uploads/2021/09/online-chitta.png

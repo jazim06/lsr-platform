@@ -61,6 +61,14 @@ _RANGE_SEP = r"\s*(?:to|till|until|upto|up\s+to|-|–|—)\s*"
 _EC_DATE_RANGE_RE = re.compile(rf"({_DATE_ANY}){_RANGE_SEP}({_DATE_ANY})", re.IGNORECASE)
 _EC_YEAR_RANGE_RE = re.compile(
     rf"(?<!\d)((?:19|20)\d{{2}})(?!\d){_RANGE_SEP}(?<!\d)((?:19|20)\d{{2}})(?!\d)", re.IGNORECASE)
+# Tamil ECs (TNREGINET) state the period as "01-Jan-2015 (முதல்) 22-Jan-2025 வரை" ("from ... until").
+# "வரை" right after the second date anchors the match, so a short filler between the dates
+# (the "(முதல்)" word, often garbled by OCR) is tolerated (P1-05).
+_TA_FROM = r"(?:முதல்|இருந்து|லிருந்து)"
+_EC_TAMIL_UNTIL_RE = re.compile(
+    rf"({_DATE_ANY})[\s\S]{{0,20}}?(?<!\d)({_DATE_ANY})\s*வரை", re.IGNORECASE)
+_EC_TAMIL_FROM_RE = re.compile(
+    rf"({_DATE_ANY})\s*\(?\s*{_TA_FROM}\s*\)?\s*(?<!\d)({_DATE_ANY})", re.IGNORECASE)
 
 
 def _parse_ec_date(raw: str) -> Optional[date]:
@@ -87,10 +95,11 @@ def find_ec_period(text: str) -> Optional[Tuple[date, date, str]]:
     Finds the first search period stated in EC text. Returns (start, end, quoted text) or None.
     Year-only ranges are read as inclusive (1 Jan start year to 31 Dec end year).
     """
-    for m in _EC_DATE_RANGE_RE.finditer(text or ""):
-        start, end = _parse_ec_date(m.group(1)), _parse_ec_date(m.group(2))
-        if start and end and start < end:
-            return start, end, m.group(0).strip()
+    for pattern in (_EC_DATE_RANGE_RE, _EC_TAMIL_UNTIL_RE, _EC_TAMIL_FROM_RE):
+        for m in pattern.finditer(text or ""):
+            start, end = _parse_ec_date(m.group(1)), _parse_ec_date(m.group(2))
+            if start and end and start < end:
+                return start, end, m.group(0).strip()
     for m in _EC_YEAR_RANGE_RE.finditer(text or ""):
         y1, y2 = int(m.group(1)), int(m.group(2))
         if y1 <= y2:

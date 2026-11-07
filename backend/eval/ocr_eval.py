@@ -1,0 +1,175 @@
+"""
+OCR evaluation harness (Phase 1, task P1-02).
+
+Runs each OCR engine over the sample images and scores it against the answer keys in
+eval/ground_truth/. Sample images are kept OUTSIDE the repo (see eval/README.md).
+
+Score per document:
+  - term recall: share of answer-key terms found in the OCR text (whitespace-insensitive),
+    split into Tamil terms and Latin/number terms;
+  - EC period: whether the backend's EC-period parser reads the expected period from the text.
+
+Usage, from backend/ with the venv active:
+  python -m eval.ocr_eval --samples <dir> [--tessdata <dir>] [--engines rapidocr,tesseract]
+                          [--text-out <dir>] [--report <file.md>]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import time
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Dict, List, Optional
+
+GROUND_TRUTH_DIR = Path(__file__).resolve().parent / "ground_truth"
+TAMIL_CHAR = re.compile(r"[஀-௿]")
+INVISIBLE = re.compile(r"[\s​‌‍﻿]+")
+
+
+def normalise(text: str) -> str:
+    """NFC, then drop all whitespace and zero-width characters (OCR spacing is not scored)."""
+    return INVISIBLE.sub("", unicodedata.normalize("NFC", text or ""))
+
+
+# ---------------------------------------------------------------- engines
+def rapidocr_engine(image_path: Path, _opts: argparse.Namespace) -> str:
+    """The current production path: backend pdf_service (PyMuPDF text layer, else RapidOCR)."""
+    from app.services.pdf_service import pdf_service
+    _n, pages, _meta = pdf_service.extract_pages_and_metadata(image_path.read_bytes())
+    return "\n".join(p.get("raw_text", "") for p in pages)
+
+
+def tesseract_engine(image_path: Path, opts: argparse.Namespace) -> str:
+    """Tesseract built into PyMuPDF. Needs tam/eng .traineddata files in --tessdata."""
+    import pymupdf
+    if not opts.tessdata:
+        raise SystemExit("--tessdata is required for the tesseract engine")
+    img = pymupdf.open(image_path)
+    pdf = pymupdf.open("pdf", img.convert_to_pdf())
+    page = pdf[0]
+    tp = page.get_textpage_ocr(language=opts.tesseract_lang, dpi=opts.dpi, full=True, tessdata=str(opts.tessdata))
+    return page.get_text(textpage=tp)
+
+
+ENGINES: Dict[str, Callable[[Path, argparse.Namespace], str]] = {
+    "rapidocr": rapidocr_engine,
+    "tesseract": tesseract_engine,
+}
+
+
+# ---------------------------------------------------------------- scoring
+@dataclass
+class Score:
+    doc: str
+    engine: str
+    tamil_found: int
+    tamil_total: int
+    latin_found: int
+    latin_total: int
+    tamil_chars: int
+    ec_period: Optional[str]  # "ok", "wrong", "missing" or None when not applicable
+    seconds: float
+    missed: List[str]
+
+    @property
+    def recall(self) -> float:
+        total = self.tamil_total + self.latin_total
+        return (self.tamil_found + self.latin_found) / total if total else 0.0
+
+
+def score(doc: str, engine: str, text: str, key: dict, seconds: float) -> Score:
+    from app.services.ai_scrutiny_service import find_ec_period
+    flat = normalise(text)
+    tamil_found = tamil_total = latin_found = latin_total = 0
+    missed: List[str] = []
+    for term in key["terms"]:
+        hit = normalise(term) in flat
+        if TAMIL_CHAR.search(term):
+            tamil_total += 1
+            tamil_found += hit
+        else:
+            latin_total += 1
+            latin_found += hit
+        if not hit:
+            missed.append(term)
+    ec = None
+    if key.get("expected_ec_period"):
+        found = find_ec_period(text)
+        if not found:
+            ec = "missing"
+        else:
+            ec = "ok" if [found[0].isoformat(), found[1].isoformat()] == key["expected_ec_period"] else "wrong"
+    return Score(doc, engine, tamil_found, tamil_total, latin_found, latin_total,
+                 len(TAMIL_CHAR.findall(text)), ec, round(seconds, 1), missed)
+
+
+def pct(found: int, total: int) -> str:
+    return f"{found}/{total} ({100 * found / total:.0f}%)" if total else "—"
+
+
+def report(scores: List[Score], engines: List[str]) -> str:
+    lines = ["| Document | Engine | Tamil terms | Latin/number terms | All terms | Tamil chars | EC period | Seconds |",
+             "|---|---|---|---|---|---|---|---|"]
+    for s in scores:
+        lines.append(f"| {s.doc} | {s.engine} | {pct(s.tamil_found, s.tamil_total)} | "
+                     f"{pct(s.latin_found, s.latin_total)} | {100 * s.recall:.0f}% | {s.tamil_chars} | "
+                     f"{s.ec_period or '—'} | {s.seconds} |")
+    lines += ["", "| Engine | Tamil terms | Latin/number terms | All terms | EC periods read correctly |",
+              "|---|---|---|---|---|"]
+    for e in engines:
+        es = [s for s in scores if s.engine == e]
+        tf, tt = sum(s.tamil_found for s in es), sum(s.tamil_total for s in es)
+        lf, lt = sum(s.latin_found for s in es), sum(s.latin_total for s in es)
+        ecs = [s.ec_period for s in es if s.ec_period]
+        lines.append(f"| {e} | {pct(tf, tt)} | {pct(lf, lt)} | {pct(tf + lf, tt + lt)} | "
+                     f"{sum(x == 'ok' for x in ecs)}/{len(ecs)} |")
+    return "\n".join(lines)
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--samples", type=Path, required=True, help="folder with the sample images (outside the repo)")
+    ap.add_argument("--tessdata", type=Path, help="folder with tam.traineddata and eng.traineddata")
+    ap.add_argument("--tesseract-lang", default="tam+eng")
+    ap.add_argument("--dpi", type=int, default=300)
+    ap.add_argument("--engines", default="rapidocr,tesseract")
+    ap.add_argument("--text-out", type=Path, help="write each engine's raw text here (keep it outside the repo)")
+    ap.add_argument("--report", type=Path, help="also write the markdown report to this file")
+    opts = ap.parse_args(argv)
+
+    engines = [e.strip() for e in opts.engines.split(",") if e.strip()]
+    unknown = [e for e in engines if e not in ENGINES]
+    if unknown:
+        raise SystemExit(f"unknown engine(s): {unknown}; available: {sorted(ENGINES)}")
+
+    scores: List[Score] = []
+    for key_file in sorted(GROUND_TRUTH_DIR.glob("*.json")):
+        key = json.loads(key_file.read_text(encoding="utf-8"))
+        images = [p for p in opts.samples.glob(f"{key_file.stem}.*") if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".pdf"}]
+        if not images:
+            print(f"skip {key_file.stem}: no sample image in {opts.samples}", file=sys.stderr)
+            continue
+        for engine in engines:
+            t0 = time.time()
+            text = ENGINES[engine](images[0], opts)
+            s = score(key_file.stem, engine, text, key, time.time() - t0)
+            scores.append(s)
+            if opts.text_out:
+                opts.text_out.mkdir(parents=True, exist_ok=True)
+                (opts.text_out / f"{key_file.stem}.{engine}.txt").write_text(text, encoding="utf-8")
+            print(f"{key_file.stem:20s} {engine:10s} {100 * s.recall:4.0f}%  missed: {', '.join(s.missed[:6])}"
+                  f"{' …' if len(s.missed) > 6 else ''}", file=sys.stderr)
+
+    md = report(scores, engines)
+    print(md)
+    if opts.report:
+        opts.report.write_text(md + "\n", encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -84,10 +84,10 @@ export default function RootHomePage() {
           <IconShield className="w-5 h-5 text-[#2457C5] flex-shrink-0 mt-0.5" />
           <div className="space-y-0.5">
             <strong className="font-bold text-[#172B4D]">
-              Statutory Advocate Opinion Standards &bull; Human-in-the-Loop Architecture:
+              The system drafts. The advocate decides.
             </strong>
             <p className="text-blue-900/80 leading-relaxed text-[11px]">
-              LSR Platform assists empaneled advocates in 30-year chain-of-title verification, boundary scrutiny, and bank query formulation. AI provides draft discrepancy suggestions and verified page citations; final certification sign-off remains exclusively with the Advocate under the Advocates Act, 1961.
+              Everything LSR Platform produces (flags, bank queries, report text) is a draft for the advocate to check. Nothing goes to the bank and no report is issued without the advocate&apos;s approval.
             </p>
           </div>
         </div>
@@ -96,15 +96,15 @@ export default function RootHomePage() {
         <div className="text-center max-w-3xl mx-auto space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-[#E3E9F2] text-xs font-semibold text-[#2457C5] shadow-xs">
             <span className="w-2 h-2 rounded-full bg-[#16805D]" />
-            <span>Bank-Standard 30-Year Chain Scrutiny</span>
+            <span>For bank-empaneled advocates</span>
           </div>
 
           <h2 className="text-3xl md:text-4xl font-extrabold tracking-tight text-[#172B4D] leading-tight">
-            Precision Legal Scrutiny Reports for Empaneled Advocates
+            Legal Scrutiny Workspace for Empaneled Advocates
           </h2>
 
           <p className="text-sm text-[#66758A] leading-relaxed max-w-2xl mx-auto">
-            Review registered sale deeds, identify parent link breaks, draft formal bank requisitions, and generate certified Draft &amp; Final Legal Scrutiny Reports in one unified legal-tech workspace.
+            Upload the property documents a bank sends, review flagged issues such as missing link deeds or a short EC period, draft queries to the bank, and prepare the Legal Scrutiny Report in one workspace.
           </p>
 
           <div className="pt-4 flex flex-wrap items-center justify-center gap-3">
@@ -131,9 +131,9 @@ export default function RootHomePage() {
             <div className="w-10 h-10 rounded-xl bg-[#EEF4FF] text-[#2457C5] flex items-center justify-center font-bold">
               <IconUploadCloud className="w-5 h-5" />
             </div>
-            <h3 className="font-bold text-sm text-[#172B4D]">Multi-Deed Ingestion</h3>
+            <h3 className="font-bold text-sm text-[#172B4D]">Document Upload</h3>
             <p className="text-xs text-[#66758A] leading-relaxed">
-              Ingest multi-page registered sale deeds, mother link deeds, and Encumbrance Certificates with automated OCR text extraction.
+              Upload sale deeds, link deeds and Encumbrance Certificates. Text is read from the PDF, or by OCR for scanned pages. Reading Tamil scans is still being added.
             </p>
           </div>
 
@@ -141,9 +141,9 @@ export default function RootHomePage() {
             <div className="w-10 h-10 rounded-xl bg-amber-50 text-[#B7791F] flex items-center justify-center font-bold">
               <IconScale className="w-5 h-5" />
             </div>
-            <h3 className="font-bold text-sm text-[#172B4D]">AI Discrepancy Scrutiny</h3>
+            <h3 className="font-bold text-sm text-[#172B4D]">Draft Scrutiny Flags</h3>
             <p className="text-xs text-[#66758A] leading-relaxed">
-              Identify boundary variances, missing parent deeds, and encumbrance charges with page-referenced citations.
+              Rule checks, and AI where it is set up, flag possible issues such as a missing parent deed or a short EC period, with the page they came from. The advocate accepts or rejects each one.
             </p>
           </div>
 
@@ -151,9 +151,9 @@ export default function RootHomePage() {
             <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#16805D] flex items-center justify-center font-bold">
               <IconFileText className="w-5 h-5" />
             </div>
-            <h3 className="font-bold text-sm text-[#172B4D]">Certified LSR Generation</h3>
+            <h3 className="font-bold text-sm text-[#172B4D]">Report Drafting</h3>
             <p className="text-xs text-[#66758A] leading-relaxed">
-              Generate standardized bank-compliant Legal Scrutiny Reports with pre-disbursement conditions and digital advocate sign-off.
+              Prepare the Legal Scrutiny Report from the advocate&apos;s opinion, narrative and conditions. The advocate approves it for issue. Digital signatures (DSC) are not supported yet.
             </p>
           </div>
         </div>
@@ -161,7 +161,7 @@ export default function RootHomePage() {
 
       {/* Footer */}
       <footer className="border-t border-[#E3E9F2] bg-white py-6 px-6 text-center text-xs text-[#66758A]">
-        <p>&copy; {new Date().getFullYear()} LSR Platform. Empaneled Property Title Verification &amp; Legal Scrutiny System.</p>
+        <p>&copy; {new Date().getFullYear()} LSR Platform. Legal scrutiny workspace for empaneled advocates.</p>
       </footer>
     </div>
   );
