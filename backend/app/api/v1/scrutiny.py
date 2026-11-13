@@ -87,7 +87,8 @@ def run_ai_scrutiny(
             "doc_date": d.doc_date,
             "registration_number": d.registration_number,
             "page_count": d.page_count,
-            "pages": [{"page_number": p.page_number, "raw_text": p.raw_text} for p in pages],
+            "pages": [{"page_number": p.page_number, "raw_text": p.raw_text, "ocr_engine": p.ocr_engine,
+                       "scan_quality": p.scan_quality} for p in pages],
         })
 
     # Execute AI Analysis

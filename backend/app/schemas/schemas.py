@@ -116,6 +116,8 @@ class DocumentResponse(BaseModel):
     # How the pages were read: text_layer, tesseract, gemini, rapidocr, none, mixed, legacy,
     # or pending while reading runs (P1-04). Shown instead of an OCR confidence (ADR-0004).
     readMethod: str = "legacy"
+    # Scanned pages that are blurred, faint or unreadable (P1-14).
+    hardToReadPages: List[int] = Field(default_factory=list)
     fileUrl: Optional[str] = None
     sampleSnippets: List[DocumentPageSnippet] = Field(default_factory=list)
 

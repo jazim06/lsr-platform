@@ -56,6 +56,14 @@ function ReadStatus({ doc }: { doc: CaseDocument }) {
           <span>READ</span>
         </span>
         <span className="text-[10px] text-[#66758A]">{READ_METHOD_LABEL[doc.readMethod || "legacy"] || doc.readMethod}</span>
+        {doc.hardToReadPages && doc.hardToReadPages.length > 0 && (
+          <span
+            className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded"
+            title="Blurred, faint or low-resolution scan: the machine reading may be wrong. Check the original."
+          >
+            {doc.hardToReadPages.length === 1 ? "Page" : "Pages"} {doc.hardToReadPages.join(", ")} hard to read
+          </span>
+        )}
       </span>
     );
   }

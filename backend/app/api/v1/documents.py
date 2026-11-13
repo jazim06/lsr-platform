@@ -59,6 +59,13 @@ def get_authorized_case(case_id: str, user_id: str, db: Session) -> CaseModel:
     return case
 
 
+def hard_to_read_pages(pages) -> List[int]:
+    """Scanned pages that are blurred/faint, or that showed ink but yielded no text (P1-14)."""
+    return [p.page_number for p in pages
+            if p.scan_quality == ocr_service.QUALITY_POOR
+            or (p.ocr_engine == ocr_service.NOT_READ and p.scan_quality not in (None, ocr_service.QUALITY_BLANK))]
+
+
 def serialize_document(d: DocumentModel, db: Session) -> DocumentResponse:
     pages = db.query(DocumentPageModel).filter(DocumentPageModel.document_id == d.id).order_by(DocumentPageModel.page_number.asc()).all()
     # Provide generous page text snippets for all pages so frontend has instant access to real OCR text
@@ -85,6 +92,7 @@ def serialize_document(d: DocumentModel, db: Session) -> DocumentResponse:
         status=d.processing_status,
         confidenceScore=d.confidence_score,
         readMethod=read_method,
+        hardToReadPages=hard_to_read_pages(pages),
         fileUrl=file_url,
         sampleSnippets=snippets,
     )
@@ -122,6 +130,7 @@ def _store_extraction(db: Session, doc: DocumentModel, extraction) -> None:
             ocr_applied=page.get("ocr_applied", False),
             ocr_engine=page.get("ocr_engine", "legacy"),
             crosscheck_text=page.get("crosscheck_text"),
+            scan_quality=page.get("scan_quality"),
         ))
 
 
@@ -315,6 +324,7 @@ def get_document_pages(
             "ocrApplied": p.ocr_applied,
             "ocrEngine": p.ocr_engine or "legacy",
             "crosscheckText": p.crosscheck_text,
+            "scanQuality": p.scan_quality,
         }
         for p in pages
     ]

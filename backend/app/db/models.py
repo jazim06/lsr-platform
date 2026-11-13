@@ -116,6 +116,8 @@ class DocumentPageModel(Base):
     ocr_engine = Column(String(30), nullable=False, default="legacy")
     # Tesseract's reading when a cloud engine produced raw_text; kept for the cross-check (ADR-0004).
     crosscheck_text = Column(Text, nullable=True)
+    # Scanned pages only (P1-14): good, poor (blurred / faint / low resolution) or blank.
+    scan_quality = Column(String(20), nullable=True)
     extracted_at = Column(DateTime(timezone=True), default=utc_now)
 
     document = relationship("DocumentModel", back_populates="pages")

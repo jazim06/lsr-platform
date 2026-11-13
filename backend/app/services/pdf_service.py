@@ -70,6 +70,18 @@ class PdfService:
 
     @staticmethod
     def read_page(page, page_num: int) -> Dict[str, Any]:
+        """Reads one page (see _read_page_text) and, for scanned pages, rates the scan (P1-14)."""
+        result = PdfService._read_page_text(page, page_num)
+        result["scan_quality"] = None
+        if result["ocr_engine"] != ocr_service.TEXT_LAYER:
+            try:
+                result["scan_quality"], _ = ocr_service.scan_quality(page)
+            except Exception as err:  # noqa: BLE001 - a rating failure must not lose the text
+                logger.warning(f"[PdfService] Scan quality check failed on page {page_num}: {err}")
+        return result
+
+    @staticmethod
+    def _read_page_text(page, page_num: int) -> Dict[str, Any]:
         """
         Reads one page. Returns raw_text, the engine that produced it, Tesseract's text when a
         cloud engine read the page (kept for the cross-check, ADR-0004), and a confidence that
