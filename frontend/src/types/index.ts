@@ -212,3 +212,20 @@ export interface ScrutinyRuleTemplate {
   stateJurisdiction: string;
   isActive: boolean;
 }
+
+/** A value read by machine from a document page; unconfirmed until the advocate checks it (P1-16, ADR-0004). */
+export interface ExtractedValue {
+  id: string;
+  documentId: string;
+  documentName: string;
+  pageNumber: number;
+  kind: "date" | "survey_number" | "document_number" | "patta_number" | "extent";
+  kindLabel: string;
+  value: string;
+  context?: string | null;
+  engine: string;
+  crosscheck: "exact" | "agrees" | "disagrees" | "single_engine";
+  status: "unconfirmed" | "confirmed" | "corrected";
+  correctedValue?: string | null;
+  reviewedAt?: string | null;
+}

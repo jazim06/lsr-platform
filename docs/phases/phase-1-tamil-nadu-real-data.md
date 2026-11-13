@@ -239,6 +239,40 @@ Record the answer in an ADR.
   - Supabase's own login session (supabase-js) is still kept in the browser; signing out removes it.
 - **Evidence:** `tests/test_phase1_browser_storage.py` fails if any frontend code (other than those two files) writes to localStorage, sessionStorage or IndexedDB, and checks the purge list. Frontend `tsc` clean, ESLint at baseline, build OK.
 
+### [x] P1-16 Machine-read values confirmed against the page (ADR-0004); invention score
+
+- **Change:**
+  - `app/services/value_extraction.py` reads dates, survey numbers, document numbers, patta numbers and extents (English and Tamil, e.g. புல எண், பட்டா எண், ஏக்கர், சென்ட்) from every page at upload. Each value is stored in `extracted_values` (migration `20261113_phase1_extracted_values.sql`) with its page, context, engine and a cross-check:
+    - `exact`: from the PDF's text layer;
+    - `agrees` / `disagrees`: a Gemini reading compared with Tesseract's reading of the same page;
+    - `single_engine`: only one engine read it.
+  - API:
+    - `GET /cases/{id}/values`;
+    - `POST /cases/{id}/values/refresh`, which re-reads stored pages and keeps values already reviewed;
+    - `PATCH /values/{id}` (confirm / correct / reset);
+    - `GET /documents/{id}/pages/{n}/image?highlight=…`, a page image with the value outlined when the page has a text layer.
+  - New **Check Values** page per case:
+    - filters: to review, engines disagree, all;
+    - per value: View page, Confirm, Correct, Undo;
+    - a warning that machine-read values can be wrong.
+  - The documents page links to it. The report page warns while values are unconfirmed.
+  - **Invention score** in `backend/eval/ocr_eval.py`: when Gemini and Tesseract both run, it counts the values Gemini read that Tesseract does not support. On the saved public-sample run: 2 of 10, including the invented "180 சென்ட்".
+- **Not yet (ADR-0004 is still proposed):**
+  - Report approval is warned, not blocked, while values are unconfirmed.
+  - Values are not yet linked to specific report sections.
+  - Highlighting works only on pages with a text layer; scanned pages are shown whole.
+  - Names are not extracted.
+- **Evidence:** `tests/test_phase1_values.py`, 10 tests:
+  - English and Tamil extraction;
+  - the R-39 values marked `disagrees`;
+  - confirm / correct / reset;
+  - refresh keeps reviewed values;
+  - page image highlighting;
+  - delete cascade;
+  - another advocate gets 404.
+
+  Full suite: 202 passed, 2 skipped. Frontend `tsc` clean, ESLint at baseline, build OK.
+
 ## Inputs needed from the advocate
 
 1. 5 anonymised past cases (documents, his queries, his LSR). Later 20–30.
@@ -257,3 +291,4 @@ Record the answer in an ADR.
 - 2026-11-07 — P1-08: Tamil prints correctly in the LSR and bank letter (Hind Madurai, HarfBuzz shaping, modern letter forms); chamber place on reports.
 - 2026-11-07 — P1-01, P1-02 and P1-05 merged to `main` at the owner's request; the rest of Phase 1 continues on `phase-1/tamil-nadu-real-data`.
 - 2026-11-13 — P1-08 merged. P1-14 (blurred-scan check with draft legible-copy query) and P1-15 (no client data in browser storage, R-26) done on the branch.
+- 2026-11-13 — P1-16: machine-read values with cross-check and a Check Values page; invention score in the eval. Branch pushed to GitHub for review. Cleared the anon key from `SUPABASE_SERVICE_ROLE_KEY` in the local `.env` (R-44).

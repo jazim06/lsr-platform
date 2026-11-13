@@ -14,6 +14,7 @@ import {
   DocumentType,
   UserProfile,
 } from "@/types";
+import type { ExtractedValue } from "@/types";
 import { getSupabaseAccessToken } from "@/lib/supabase";
 
 const isProductionClient =
@@ -1048,4 +1049,47 @@ export async function downloadAuthenticatedFile(pathOrUrl: string, fileName: str
   link.remove();
   setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
   return { success: true, data: null };
+}
+
+// ---------------------------------------------------------------- machine-read values (P1-16)
+
+export async function fetchCaseValues(caseId: string, refresh = false): Promise<ApiResponse<ExtractedValue[]>> {
+  try {
+    const headers = await getAuthHeaders();
+    const path = `/api/v1/cases/${encodeURIComponent(caseId)}/values${refresh ? "/refresh" : ""}`;
+    const res = await fetch(`${API_BASE_URL}${path}`, { method: refresh ? "POST" : "GET", headers });
+    if (!res.ok) {
+      return { success: false, error: await readErrorDetail(res, `Could not load values (HTTP ${res.status})`) };
+    }
+    return { success: true, data: await res.json() };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : "Could not load values" };
+  }
+}
+
+export async function reviewValue(
+  valueId: string,
+  action: "confirm" | "correct" | "reset",
+  correctedValue?: string
+): Promise<ApiResponse<ExtractedValue>> {
+  try {
+    const headers = await getAuthHeaders();
+    const res = await fetch(`${API_BASE_URL}/api/v1/values/${encodeURIComponent(valueId)}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ action, correctedValue }),
+    });
+    if (!res.ok) {
+      return { success: false, error: await readErrorDetail(res, `Could not save (HTTP ${res.status})`) };
+    }
+    return { success: true, data: await res.json() };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : "Could not save" };
+  }
+}
+
+/** API path of a page image, with the value highlighted where it can be located. */
+export function pageImagePath(documentId: string, pageNumber: number, highlight?: string): string {
+  const q = highlight ? `?highlight=${encodeURIComponent(highlight)}` : "";
+  return `/api/v1/documents/${encodeURIComponent(documentId)}/pages/${pageNumber}/image${q}`;
 }

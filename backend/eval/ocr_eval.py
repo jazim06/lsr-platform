@@ -191,6 +191,27 @@ def report(scores: List[Score], engines: List[str]) -> str:
     return "\n".join(lines)
 
 
+def unsupported_values_report(texts: Dict[tuple, str]) -> str:
+    """
+    Invention check (R-39): the values (dates, survey/document/patta numbers, extents) Gemini read that
+    Tesseract's reading of the same image does not contain. Each is a candidate invented or misread value.
+    Recall rewards reading; this counts what the reader may have made up. Fewer is better.
+    """
+    from app.services.value_extraction import extract_from_pages
+    lines = ["| Document | Gemini values | Not supported by Tesseract | Values |", "|---|---|---|---|"]
+    total = unsupported = 0
+    for stem in sorted({k[0] for k in texts}):
+        gem, tes = texts.get((stem, "gemini")), texts.get((stem, "tesseract"))
+        if not gem or tes is None:
+            continue
+        vals = extract_from_pages([{"page_number": 1, "raw_text": gem, "ocr_engine": "gemini", "crosscheck_text": tes}])
+        bad = [v["value"] for v in vals if v["crosscheck"] == "disagrees"]
+        total, unsupported = total + len(vals), unsupported + len(bad)
+        lines.append(f"| {stem} | {len(vals)} | {len(bad)} | {', '.join(bad[:6])}{' …' if len(bad) > 6 else ''} |")
+    lines.append(f"| **All** | {total} | {unsupported} | |")
+    return "\n".join(lines)
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--samples", type=Path, required=True, help="folder with the sample images (outside the repo)")
@@ -211,6 +232,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         raise SystemExit(f"unknown engine(s): {unknown}; available: {sorted(ENGINES)}")
 
     scores: List[Score] = []
+    texts: Dict[tuple, str] = {}  # (sample stem, engine) -> text, for the unsupported-values check
     only = {s.strip() for s in opts.only.split(",")} if opts.only else None
     for key_file in sorted(GROUND_TRUTH_DIR.glob("*.json")):
         if only and key_file.stem not in only:
@@ -230,6 +252,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 print(f"{key_file.stem:20s} {engine:10s} ERROR: {err}", file=sys.stderr)
                 text = ""
             s = score(key_file.stem, engine, text, key, time.time() - t0)
+            texts[(key_file.stem, engine)] = text
             if engine == "gemini" and key_file.stem in GEMINI_USED:
                 s.engine = f"gemini ({GEMINI_USED[key_file.stem]})"
             scores.append(s)
@@ -240,6 +263,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                   f"{' …' if len(s.missed) > 6 else ''}", file=sys.stderr)
 
     md = report(scores, engines)
+    if "gemini" in engines and "tesseract" in engines:
+        md += "\n\n" + unsupported_values_report(texts)
     print(md)
     if opts.report:
         opts.report.write_text(md + "\n", encoding="utf-8")
