@@ -30,6 +30,8 @@ class ProfileModel(Base):
     bar_enrollment_number = Column(String(100), nullable=False, default="Pending Verification")
     chamber_name = Column(String(255), nullable=False, default="Chamber of Advocates")
     chamber_address = Column(Text, nullable=True)
+    # Place printed under the advocate's signature on reports and letters (P1-08).
+    place = Column(String(120), nullable=True)
     phone = Column(String(50), nullable=True)
     role = Column(String(100), nullable=False, default="Senior Empaneled Advocate")
     created_at = Column(DateTime(timezone=True), default=utc_now)

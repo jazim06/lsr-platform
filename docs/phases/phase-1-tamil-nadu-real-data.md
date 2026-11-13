@@ -142,9 +142,29 @@ Findings:
 
 Store each bank's required-document list per property type (e.g. house site, flat, agricultural land, inherited property) in the database. The missing-document rule uses it instead of the hardcoded list.
 
-### [ ] P1-08 Tamil text in generated PDFs
+### [x] P1-08 Tamil text in generated PDFs; chamber place
 
-Embed a Tamil-capable font (Noto Sans Tamil, OFL licence) in the LSR and bank-letter PDFs. ReportLab's Helvetica prints Tamil as boxes. Add the chamber's "place" field.
+- **Problem:** the LSR and bank-letter PDFs used Helvetica, which has no Tamil glyphs, so Tamil names, addresses and advocate text printed as empty boxes. The signature block had a blank "Place: ____".
+- **Change:**
+  - **Font:** Hind Madurai (OFL, Indian Type Foundry) covers Tamil and Latin, plus ₹ and quotes, in one font, bundled in `backend/app/assets/fonts/` with its licence and checksums.
+    - **Shaping:** Tamil is shaped with HarfBuzz (`uharfbuzz`, now in requirements.txt). Every paragraph style sets `shaping=1`, because ReportLab shapes only when the style asks for it.
+    - **Why one font:** Noto Sans + Noto Sans Tamil was tried first. ReportLab shapes a whole word with the font of its first fragment, so mixed words broke: "தெரு," lost its comma and "பட்டா.pdf" lost ".pdf".
+    - **Modern letters:** ReportLab enables `dlig` by default, and in Hind Madurai that selects the pre-1978 letter forms for ணை / லை / ளை / னை. It is switched off.
+    - **Fail closed:** if shaping is unavailable, a PDF containing Tamil is refused (`TamilPrintingUnavailable`) rather than printed with vowel signs in the wrong order.
+  - **Documents examined:** the LSR table shows document types with their Tamil names.
+  - **Place:** `profiles.place` (migration `20261107_phase1_profile_place.sql`) is set on the profile page. It prints under the signature on the LSR and above the date on the bank letter; blank stays "____".
+- **Evidence:**
+  - `tests/test_phase1_pdf_tamil.py`, 7 tests:
+    - fonts used;
+    - shaping on;
+    - modern letter forms (னை = 2 glyphs);
+    - refusal without shaping;
+    - Tamil bank letter;
+    - **OCR round trip:** Tesseract reads சென்னை, வேளச்சேரி, முருகன் and செட்டில்மெண்ட் back from the printed LSR;
+    - place printed.
+  - Full suite: 183 passed / 2 skipped with the OCR models, 180 / 5 without. Frontend `tsc` clean, ESLint at baseline, build OK.
+  - Visual check of a Tamil LSR page.
+- **Known limitation:** copying Tamil text *out of* the generated PDF yields garbled characters, because ReportLab stores shaped glyphs without the original text. Printing and on-screen reading are correct; search and copy-paste of Tamil in the PDF are not.
 
 ### [ ] P1-09 Data-handling decision for documents and AI (R-20, needs the advocate)
 
@@ -209,4 +229,5 @@ Record the answer in an ADR.
 - 2026-11-07 — P1-12: code checks run alongside the AI; Gemini structured output; no invented or displayed AI confidence (R-43). `gemini-3.8-flash` answered 504 on every scrutiny today; `3.5-flash` answered each time.
 - 2026-11-07 — Checked the newly pasted `SUPABASE_SERVICE_ROLE_KEY`: it is the anon key (R-44). Fixed invented case data (R-45, R-46) as P1-13.
 - 2026-11-07 — P1-06: Tamil Nadu document types and vocabulary across UI, AI prompt, rules and LSR; found and fixed R-47 (Tamil agricultural findings discarded), R-48 ("0 years traced"), R-49 (invented bank policy in templates).
+- 2026-11-07 — P1-08: Tamil prints correctly in the LSR and bank letter (Hind Madurai, HarfBuzz shaping, modern letter forms); chamber place on reports.
 - 2026-11-07 — P1-01, P1-02 and P1-05 merged to `main` at the owner's request; the rest of Phase 1 continues on `phase-1/tamil-nadu-real-data`.

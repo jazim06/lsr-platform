@@ -195,6 +195,8 @@ export interface UserProfile {
   chamberName: string;
   phone: string;
   address: string;
+  /** Printed under the signature on reports and bank letters (P1-08). */
+  place?: string;
 }
 
 export interface ScrutinyRuleTemplate {

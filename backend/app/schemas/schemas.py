@@ -76,6 +76,7 @@ class ProfileResponse(BaseModel):
     barEnrollmentNumber: Optional[str] = None
     chamberName: Optional[str] = None
     chamberAddress: Optional[str] = None
+    place: Optional[str] = None
     phone: Optional[str] = None
     role: str = "Senior Empaneled Advocate"
     createdAt: Optional[str] = None
@@ -87,6 +88,7 @@ class ProfileUpdate(BaseModel):
     barEnrollmentNumber: Optional[str] = None
     chamberName: Optional[str] = None
     chamberAddress: Optional[str] = None
+    place: Optional[str] = None
     phone: Optional[str] = None
 
 

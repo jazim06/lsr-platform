@@ -79,6 +79,7 @@ npm run build
 - Run `uvicorn` only with the venv active and its packages installed (`which uvicorn` must point into `backend/.venv`). Otherwise the shell falls back to a system `uvicorn` that cannot import the app: the port opens, the worker crashes, and the browser times out instead of showing an error.
 - Scanned documents are read in a background task after the upload response (status `Extracting Text`). Code that reads pages must handle documents still being read; scrutiny returns 409 for them.
 - Never trust a PDF's Tamil text layer blindly: some fonts extract as junk (`text_layer_is_garbled` in `pdf_service`). Legacy ASCII Tamil fonts (Bamini etc.) are not detected yet.
+- PDFs (ReportLab): use the one bundled font (Hind Madurai covers Tamil and Latin; ReportLab mis-shapes words that mix fonts), keep `shaping=1` on every `ParagraphStyle`, and route all user text through `_p()`. `dlig` stays off, or Tamil prints in the pre-1978 letter forms.
 - google-genai `HttpOptions(timeout=...)` is in **milliseconds**. Use `gemini_timeout_ms()` in `ai_scrutiny_service`; `timeout=15.0` meant 15 ms and the AI never ran (R-38).
 - Vision-model OCR invents values where the image is blurred (R-39). Never treat a machine-read number, date, name or survey number as confirmed; see ADR-0004.
 - The environment variable is `APP_ENV` (`ENVIRONMENT` is accepted as an alias). `DEBUG` defaults to off and is forced off in production.

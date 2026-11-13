@@ -53,6 +53,7 @@ def get_my_profile(
         barEnrollmentNumber=profile.bar_enrollment_number or "",
         chamberName=profile.chamber_name or "",
         chamberAddress=profile.chamber_address or "",
+        place=profile.place or "",
         phone=profile.phone or "",
         role=profile.role or "Senior Empaneled Advocate",
         createdAt=profile.created_at.isoformat() if profile.created_at else None,
@@ -83,6 +84,7 @@ def update_my_profile(
             bar_enrollment_number=payload.barEnrollmentNumber or "",
             chamber_name=payload.chamberName or "",
             chamber_address=payload.chamberAddress or "",
+            place=(payload.place or "").strip() or None,
             phone=payload.phone or "",
             role=user.role or "Senior Empaneled Advocate",
             created_at=now,
@@ -98,6 +100,8 @@ def update_my_profile(
             profile.chamber_name = payload.chamberName
         if payload.chamberAddress is not None:
             profile.chamber_address = payload.chamberAddress
+        if payload.place is not None:
+            profile.place = payload.place.strip() or None
         if payload.phone is not None:
             profile.phone = payload.phone
         # Email is always anchored to verified Supabase Auth identity
@@ -114,6 +118,7 @@ def update_my_profile(
         barEnrollmentNumber=profile.bar_enrollment_number,
         chamberName=profile.chamber_name,
         chamberAddress=profile.chamber_address,
+        place=profile.place or "",
         phone=profile.phone,
         role=profile.role,
         createdAt=profile.created_at.isoformat() if profile.created_at else None,

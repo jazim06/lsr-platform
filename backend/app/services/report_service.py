@@ -1,11 +1,18 @@
 import io
+import re
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Dict, Any, List, Optional
 from xml.sax.saxutils import escape
 
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.pdfmetrics import registerFontFamily
+from reportlab.pdfbase.ttfonts import TTFont
+
+from app.core.tn_documents import document_type_label
 from reportlab.platypus import (
     SimpleDocTemplate,
     Paragraph,
@@ -51,9 +58,61 @@ def opinion_conclusion(outcome: Optional[str], bank_name: Optional[str]) -> str:
     return template.format(bank=(bank_name or "").strip() or "the Bank")
 
 
+# Fonts (P1-08). Helvetica has no Tamil glyphs, so Tamil names, addresses and advocate text printed
+# as empty boxes. Hind Madurai covers Tamil and Latin in one font; one font matters because
+# ReportLab mis-shapes words that mix fonts. Tamil is shaped with HarfBuzz (uharfbuzz).
+FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+BODY_FONT, BODY_BOLD = "HindMadurai", "HindMadurai-Bold"
+_TAMIL = re.compile(r"[\u0B80-\u0BFF]")
+
+
+class TamilPrintingUnavailable(RuntimeError):
+    """Tamil cannot be printed correctly (HarfBuzz shaping missing)."""
+
+
+def _register_fonts() -> None:
+    registered = set(pdfmetrics.getRegisteredFontNames())
+    for name, file in ((BODY_FONT, "HindMadurai-Regular.ttf"), (BODY_BOLD, "HindMadurai-Bold.ttf")):
+        if name not in registered:
+            # shapable: ReportLab shapes a paragraph only when its style's font is shapable.
+            pdfmetrics.registerFont(TTFont(name, str(FONT_DIR / file), shapable=True))
+    # No italic files: italic maps to regular, so <i> never falls back to a font without Tamil.
+    registerFontFamily(BODY_FONT, normal=BODY_FONT, bold=BODY_BOLD, italic=BODY_FONT, boldItalic=BODY_BOLD)
+
+
+def _use_modern_tamil_letters() -> None:
+    """
+    ReportLab shapes with features kern+liga+dlig by default. In Hind Madurai, 'dlig'
+    (discretionary ligatures) selects the pre-1978 Tamil letter forms for ணை, லை, ளை, னை;
+    current documents use the reformed script, so dlig is switched off. ReportLab exposes no
+    setting for this, so the default features dict of shapeFragWord is adjusted in place.
+    """
+    from reportlab.pdfbase import ttfonts
+    defaults = getattr(ttfonts.shapeFragWord, "__defaults__", None) or ()
+    if defaults and isinstance(defaults[0], dict):
+        defaults[0]["dlig"] = False
+
+
+_register_fonts()
+_use_modern_tamil_letters()
+
+
+def tamil_shaping_available() -> bool:
+    return bool(pdfmetrics.getFont(BODY_FONT).shapable)
+
+
 def _p(text: Optional[str]) -> str:
-    """Escapes advocate/user text for ReportLab's mini-markup and keeps line breaks."""
-    return escape(text or "").replace("\n", "<br/>")
+    """
+    Escapes advocate/user text for ReportLab's mini-markup and keeps line breaks. Unshaped Tamil
+    prints vowel signs in the wrong order, so a document with Tamil text is refused rather than
+    printed wrongly (ADR-0001).
+    """
+    s = escape(text or "")
+    if _TAMIL.search(s) and not tamil_shaping_available():
+        raise TamilPrintingUnavailable(
+            "This document contains Tamil text, but Tamil shaping is not available on the server "
+            "(install uharfbuzz). It was not generated, to avoid printing Tamil incorrectly.")
+    return s.replace("\n", "<br/>")
 
 
 class ReportService:
@@ -61,17 +120,17 @@ class ReportService:
     def _styles() -> Dict[str, ParagraphStyle]:
         styles = getSampleStyleSheet()
         return {
-            "title": ParagraphStyle("DocTitle", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=15,
+            "title": ParagraphStyle("DocTitle", parent=styles["Normal"], shaping=1, fontName=BODY_BOLD, fontSize=15,
                                     leading=19, textColor=colors.HexColor("#10233F"), alignment=1),
-            "subtitle": ParagraphStyle("DocSubtitle", parent=styles["Normal"], fontName="Helvetica", fontSize=9.5,
+            "subtitle": ParagraphStyle("DocSubtitle", parent=styles["Normal"], shaping=1, fontName=BODY_FONT, fontSize=9.5,
                                        leading=13, textColor=colors.HexColor("#475569"), alignment=1),
-            "h1": ParagraphStyle("Heading1", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=10.5,
+            "h1": ParagraphStyle("Heading1", parent=styles["Normal"], shaping=1, fontName=BODY_BOLD, fontSize=10.5,
                                  leading=14, textColor=colors.HexColor("#10233F"), spaceBefore=10, spaceAfter=4),
-            "body": ParagraphStyle("Body", parent=styles["Normal"], fontName="Helvetica", fontSize=9, leading=13,
+            "body": ParagraphStyle("Body", parent=styles["Normal"], shaping=1, fontName=BODY_FONT, fontSize=9, leading=13,
                                    textColor=colors.HexColor("#1E293B")),
-            "muted": ParagraphStyle("Muted", parent=styles["Normal"], fontName="Helvetica-Oblique", fontSize=9,
+            "muted": ParagraphStyle("Muted", parent=styles["Normal"], shaping=1, fontName=BODY_FONT, fontSize=9,
                                     leading=13, textColor=colors.HexColor("#64748B")),
-            "label": ParagraphStyle("BoldLabel", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=9,
+            "label": ParagraphStyle("BoldLabel", parent=styles["Normal"], shaping=1, fontName=BODY_BOLD, fontSize=9,
                                     leading=13, textColor=colors.HexColor("#10233F")),
         }
 
@@ -184,7 +243,7 @@ class ReportService:
             doc_rows.append([
                 Paragraph(str(idx + 1), st["body"]),
                 Paragraph(_p(d.get("file_name")), st["body"]),
-                Paragraph(_p(d.get("doc_type")), st["body"]),
+                Paragraph(_p(document_type_label(d.get("doc_type") or "")), st["body"]),
                 Paragraph(f"{_p(d.get('doc_date') or 'Date not detected')}<br/>"
                           f"{_p(d.get('registration_number') or 'Doc No. not detected')}", st["body"]),
             ])
@@ -247,7 +306,9 @@ class ReportService:
             elements.append(Paragraph(_p(advocate_name), st["body"]))
         if report_data.get("barEnrollmentNumber"):
             elements.append(Paragraph(f"Enrolment No.: {_p(report_data.get('barEnrollmentNumber'))}", st["body"]))
-        elements.append(Paragraph("Place: ______________________", st["body"]))
+        # The chamber's place from the profile; blank stays blank for the advocate to fill in.
+        place = (report_data.get("place") or "").strip()
+        elements.append(Paragraph(f"Place: {_p(place)}" if place else "Place: ______________________", st["body"]))
 
     @staticmethod
     def generate_query_letter_pdf_bytes(
@@ -274,7 +335,8 @@ class ReportService:
         )
 
         today = datetime.now(timezone.utc).strftime("%d-%m-%Y")
-        elements.append(Paragraph(f"Date: {today}", st["body"]))
+        place = (letter_data.get("place") or "").strip()
+        elements.append(Paragraph(f"Place: {_p(place)}<br/>Date: {today}" if place else f"Date: {today}", st["body"]))
         elements.append(Spacer(1, 8))
         elements.append(Paragraph(
             f"To<br/>The Branch Manager<br/>{_p(case_data.get('bank_name'))}<br/>{_p(case_data.get('branch'))}",
