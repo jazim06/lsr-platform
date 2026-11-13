@@ -134,6 +134,7 @@ def _store_extraction(db: Session, doc: DocumentModel, extraction) -> None:
             ocr_engine=page.get("ocr_engine", "legacy"),
             crosscheck_text=page.get("crosscheck_text"),
             scan_quality=page.get("scan_quality"),
+            ocr_words=page.get("ocr_words"),
         ))
 
 

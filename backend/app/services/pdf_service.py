@@ -72,6 +72,9 @@ class PdfService:
     def read_page(page, page_num: int) -> Dict[str, Any]:
         """Reads one page (see _read_page_text) and, for scanned pages, rates the scan (P1-14)."""
         result = PdfService._read_page_text(page, page_num)
+        # Word positions from Tesseract (primary or cross-check reading), for highlighting (P1-17).
+        tess = result.get("crosscheck_text") if result["ocr_engine"] == ocr_service.GEMINI else result["raw_text"]
+        result["ocr_words"] = getattr(tess, "words", None) or None
         result["scan_quality"] = None
         if result["ocr_engine"] != ocr_service.TEXT_LAYER:
             try:

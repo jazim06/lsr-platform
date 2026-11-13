@@ -307,7 +307,7 @@ function ValuesContent() {
                 )}
               </div>
               <p className="p-2 text-[10px] text-[#66758A] border-t border-[#E3E9F2]">
-                The value is outlined in orange when the page has its own text layer. On scanned pages, find it by eye.
+                The value is outlined in orange where it could be located. If there is no outline, the OCR engine that keeps word positions did not read this value — find it by eye, and treat it with extra care.
               </p>
             </div>
           </div>

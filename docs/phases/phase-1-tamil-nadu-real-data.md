@@ -260,7 +260,6 @@ Record the answer in an ADR.
 - **Not yet (ADR-0004 is still proposed):**
   - Report approval is warned, not blocked, while values are unconfirmed.
   - Values are not yet linked to specific report sections.
-  - Highlighting works only on pages with a text layer; scanned pages are shown whole.
   - Names are not extracted.
 - **Evidence:** `tests/test_phase1_values.py`, 10 tests:
   - English and Tamil extraction;
@@ -272,6 +271,19 @@ Record the answer in an ADR.
   - another advocate gets 404.
 
   Full suite: 202 passed, 2 skipped. Frontend `tsc` clean, ESLint at baseline, build OK.
+
+### [x] P1-17 Outline values on scanned pages
+
+- **Problem:** most bank documents are scans, and on scans "View page" showed the whole page with no outline, so the advocate had to search for the value by eye.
+- **Change:**
+  - When Tesseract reads a page (as the main reading or the cross-check), its word positions are saved in `document_pages.ocr_words` (migration `20261113_phase1_ocr_words.sql`).
+  - The page image outlines the shortest run of words that contains the value.
+  - If a value cannot be located, that is shown too: it usually means the engine that keeps word positions did not read it.
+  - Fixed: the page image crashed ("is no PDF") for JPEG/PNG uploads. They are now converted to a one-page PDF before drawing.
+- **Evidence:**
+  - On the public Tamil EC scan, all 3 dates are located, and the outline sits exactly on "22-Jan-2014" (visual check).
+  - 2 new tests: word-run search, and a PNG upload outlined from OCR word positions.
+  - Full suite: 204 passed, 2 skipped.
 
 ## Inputs needed from the advocate
 
@@ -292,3 +304,4 @@ Record the answer in an ADR.
 - 2026-11-07 — P1-01, P1-02 and P1-05 merged to `main` at the owner's request; the rest of Phase 1 continues on `phase-1/tamil-nadu-real-data`.
 - 2026-11-13 — P1-08 merged. P1-14 (blurred-scan check with draft legible-copy query) and P1-15 (no client data in browser storage, R-26) done on the branch.
 - 2026-11-13 — P1-16: machine-read values with cross-check and a Check Values page; invention score in the eval. Branch pushed to GitHub for review. Cleared the anon key from `SUPABASE_SERVICE_ROLE_KEY` in the local `.env` (R-44).
+- 2026-11-13 — P1-17: values outlined on scanned pages from Tesseract word positions; fixed the page image for image uploads.

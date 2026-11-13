@@ -12,6 +12,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - Tamil + English OCR (Tesseract, built into PyMuPDF) for scanned pages, and optional Gemini OCR (`OCR_CLOUD_ENGINE=gemini`, off by default) with Tesseract kept as the cross-check. Scans are read in the background (`Extracting Text`); the API reports `readMethod` per document and `ocrEngine` per page. `python -m app.tools.fetch_tessdata` installs the models. (P1-04)
 
 ### Added
+- Values are outlined on scanned pages too, from Tesseract's word positions. (P1-17)
 - Check Values: dates, survey / document / patta numbers and extents are read from every page (English and Tamil), cross-checked between OCR engines, and confirmed or corrected by the advocate against the page image; the report page warns while values are unconfirmed. Invention score in the OCR evaluation. (P1-16, ADR-0004)
 - Blurred, faint or low-resolution scans are flagged ("Pages N hard to read") and a code check drafts a request for a legible copy. (P1-14)
 - Tamil text in the LSR and bank-letter PDFs (Hind Madurai font, HarfBuzz shaping, modern letter forms); a PDF with Tamil is refused rather than printed unshaped. The chamber's place (profile setting) prints under the signature. (P1-08)
@@ -37,7 +38,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - The EC rule reads Tamil search periods ("<date> (முதல்) <date> வரை"), including OCR-garbled ones. (P1-05, R-37)
 
 ### Developer setup
-- **Before deploying:** apply `supabase/migrations/20261107_phase1_ocr_provenance.sql` `20261107_phase1_profile_place.sql`, `20261113_phase1_scan_quality.sql` and `20261113_phase1_extracted_values.sql`; `pip install -r requirements.txt` adds `uharfbuzz`. Local SQLite: add the two `document_pages` columns or delete `backend/lsr_local.db`.
+- **Before deploying:** apply `supabase/migrations/20261107_phase1_ocr_provenance.sql` `20261107_phase1_profile_place.sql`, `20261113_phase1_scan_quality.sql`, `20261113_phase1_extracted_values.sql` and `20261113_phase1_ocr_words.sql`; `pip install -r requirements.txt` adds `uharfbuzz`. Local SQLite: add the two `document_pages` columns or delete `backend/lsr_local.db`.
 - Run `python -m app.tools.fetch_tessdata` once (the Docker image does it at build). New settings: `TESSDATA_DIR`, `OCR_TESSERACT_LANGS`, `OCR_CLOUD_ENGINE`, `OCR_CLOUD_TIMEOUT_SECONDS`.
 - `.dockerignore` files keep secrets, local data and `node_modules` out of images. (R-41)
 - New backend settings: `GEMINI_FALLBACK_MODELS` (default `gemini-3.5-flash`), `GEMINI_TIMEOUT_SECONDS` (45), `GEMINI_TOTAL_BUDGET_SECONDS` (100), `GEMINI_RETRIES` (2).

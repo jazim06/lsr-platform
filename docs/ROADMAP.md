@@ -5,7 +5,7 @@ Source of the plan: [reviews/2026-11-06-codebase-review.md](reviews/2026-11-06-c
 | Phase | Goal | Status | Plan |
 |---|---|---|---|
 | 0 | Stop the bleeding: remove unsafe, false and insecure behaviour | **Merged 2026-11-07**; manual UI check (P0-13) and R-35 still open | [phase-0](phases/phase-0-stop-the-bleeding.md) |
-| 1 | Tamil Nadu + real data: OCR that reads Tamil, TN document types, bank checklists, evaluation set | **In progress**: P1-01, P1-02, P1-05 merged; P1-04, P1-06, P1-08, P1-11 to P1-16 done; P1-03 measured (Gemini 97% Tamil, invents values: ADR-0004 proposed) | [phase-1](phases/phase-1-tamil-nadu-real-data.md) |
+| 1 | Tamil Nadu + real data: OCR that reads Tamil, TN document types, bank checklists, evaluation set | **In progress**: P1-01, P1-02, P1-05 merged; P1-04, P1-06, P1-08, P1-11 to P1-17 done; P1-03 measured (Gemini 97% Tamil, invents values: ADR-0004 proposed) | [phase-1](phases/phase-1-tamil-nadu-real-data.md) |
 | 2 | Rebuild the AI as a pipeline: classify → extract → cross-check → draft, with background jobs | Not started | — |
 | 3 | Chamber and SaaS basics: organisations, roles, audit log, one schema source, India-region hosting | Not started | — |
 | 4 | Module B: field-staff GPS tracking and custody log | Not started | — |

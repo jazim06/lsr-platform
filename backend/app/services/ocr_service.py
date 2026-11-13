@@ -66,6 +66,11 @@ def _render_dpi(page, target_width_px: int) -> int:
     return int(min(400, max(72, target_width_px / width_in)))
 
 
+class OcrText(str):
+    """OCR text that also carries word positions: [[x0, y0, x1, y1, word], ...] in page points (P1-17)."""
+    words: list = []
+
+
 def tesseract_page(page) -> str:
     tess = tessdata_dir()
     if not tess:
@@ -74,7 +79,11 @@ def tesseract_page(page) -> str:
     # public TN samples: 150 DPI on images read 72% of Tamil terms, 300 DPI only 65% (eval, 2026-11-07).
     dpi = max(150, _render_dpi(page, 2500))
     tp = page.get_textpage_ocr(language=settings.OCR_TESSERACT_LANGS, dpi=dpi, full=True, tessdata=tess)
-    return page.get_text(textpage=tp).strip()
+    text = OcrText(page.get_text(textpage=tp).strip())
+    # Word positions let the Check Values page outline a value on a scanned page (P1-17).
+    text.words = [[round(w[0], 1), round(w[1], 1), round(w[2], 1), round(w[3], 1), w[4]]
+                  for w in page.get_text("words", textpage=tp)]
+    return text
 
 
 def gemini_page(page) -> str:
