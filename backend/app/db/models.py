@@ -119,6 +119,8 @@ class DocumentPageModel(Base):
     crosscheck_text = Column(Text, nullable=True)
     # Scanned pages only (P1-14): good, poor (blurred / faint / low resolution) or blank.
     scan_quality = Column(String(20), nullable=True)
+    # Tesseract word positions [[x0, y0, x1, y1, word], ...] in page points (P1-17).
+    ocr_words = Column(JSON, nullable=True)
     extracted_at = Column(DateTime(timezone=True), default=utc_now)
 
     document = relationship("DocumentModel", back_populates="pages")

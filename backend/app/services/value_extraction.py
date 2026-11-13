@@ -89,3 +89,26 @@ def locate(page, value: str) -> Optional[List[float]]:
         return None
     r = hits[0]
     return [round(r.x0, 1), round(r.y0, 1), round(r.x1, 1), round(r.y1, 1)]
+
+
+def locate_in_words(words: Optional[List[list]], value: str, max_window: int = 8) -> Optional[List[float]]:
+    """
+    Position of a value on a scanned page from Tesseract's word boxes (P1-17): the shortest run of
+    consecutive words whose text, without spaces, contains the value. None when Tesseract did not read it.
+    """
+    target = normalise(value)
+    if not words or not target:
+        return None
+    best = None
+    for i in range(len(words)):
+        joined = ""
+        for j in range(i, min(i + max_window, len(words))):
+            joined += normalise(str(words[j][4]))
+            if target in joined:
+                if best is None or (j - i) < (best[1] - best[0]):
+                    best = (i, j)
+                break
+    if best is None:
+        return None
+    run = words[best[0]:best[1] + 1]
+    return [min(w[0] for w in run), min(w[1] for w in run), max(w[2] for w in run), max(w[3] for w in run)]

@@ -10,7 +10,7 @@ from app.core.security import AuthenticatedUser, get_current_user_stub
 from app.db.models import CaseModel, DocumentModel, DocumentPageModel, ExtractedValueModel
 from app.db.session import get_db
 from app.services.storage_service import storage_service
-from app.services.value_extraction import KIND_LABELS, extract_from_pages, locate
+from app.services.value_extraction import KIND_LABELS, extract_from_pages, locate, locate_in_words
 
 router = APIRouter(tags=["Values"])
 
@@ -127,12 +127,22 @@ def page_image(doc_id: str, page_number: int, highlight: Optional[str] = Query(N
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="The document file is missing from storage.")
     try:
         pdf = pymupdf.open(stream=content, filetype="pdf")
+        if not pdf.is_pdf:
+            # JPEG / PNG / TIFF uploads open as image documents; drawing needs a PDF page (same size).
+            pdf = pymupdf.open("pdf", pdf.convert_to_pdf())
+        if not 1 <= page_number <= len(pdf):
+            raise IndexError(page_number)
         page = pdf[page_number - 1]
     except Exception:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found")
     located = False
     if highlight:
         box = locate(page, highlight)
+        if not box:
+            # Scanned page: use Tesseract's word positions saved when it was read (P1-17).
+            stored = db.query(DocumentPageModel).filter(DocumentPageModel.document_id == doc.id,
+                                                        DocumentPageModel.page_number == page_number).first()
+            box = locate_in_words(stored.ocr_words if stored else None, highlight)
         if box:
             page.draw_rect(pymupdf.Rect(*box) + (-3, -3, 3, 3), color=(0.95, 0.55, 0.0), width=2)
             located = True

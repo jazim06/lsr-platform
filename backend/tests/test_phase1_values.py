@@ -113,3 +113,43 @@ def test_another_advocate_cannot_see_or_review_values():
         assert client.get(f"/api/v1/documents/{doc_id}/pages/1/image").status_code == 404
     finally:
         app.dependency_overrides.pop(get_current_user, None)
+
+
+# ---------------------------------------------------------------- P1-17: highlighting on scanned pages
+
+def test_locate_in_words_finds_the_shortest_run():
+    from app.services.value_extraction import locate_in_words
+    words = [[10, 10, 50, 20, "Survey"], [55, 10, 70, 20, "No."], [75, 10, 120, 20, "142/3A,"],
+             [10, 30, 40, 40, "2400"], [45, 30, 80, 40, "sq.ft"]]
+    assert locate_in_words(words, "142/3A") == [75, 10, 120, 20]
+    assert locate_in_words(words, "2400 sq.ft") == [10, 30, 80, 40]
+    assert locate_in_words(words, "999") is None
+    assert locate_in_words(None, "142/3A") is None
+
+
+def test_scanned_image_value_is_highlighted_from_ocr_word_positions(monkeypatch):
+    """A JPEG/PNG upload (opens as an image, not a PDF) read by OCR: the value is outlined."""
+    import io
+    from PIL import Image
+    from app.services import ocr_service
+
+    def fake_tesseract(_page):
+        text = ocr_service.OcrText("Search Period: 22-Jan-2014 - 07-Jan-2026")
+        text.words = [[10, 10, 90, 22, "Search"], [95, 10, 150, 22, "Period:"], [155, 10, 230, 22, "22-Jan-2014"],
+                      [235, 10, 240, 22, "-"], [245, 10, 320, 22, "07-Jan-2026"]]
+        return text
+
+    monkeypatch.setattr(ocr_service, "tessdata_dir", lambda: "/fake")
+    monkeypatch.setattr(ocr_service, "tesseract_page", fake_tesseract)
+    buf = io.BytesIO()
+    Image.new("L", (600, 400), 255).save(buf, "PNG")
+    case_id = new_case(client)
+    doc_id = client.post(f"/api/v1/cases/{case_id}/documents/upload",
+                         files={"file": ("ec.png", buf.getvalue(), "image/png")},
+                         data={"doc_type": "Encumbrance Certificate (EC)"}).json()["id"]
+    values = client.get(f"/api/v1/cases/{case_id}/values").json()
+    assert ("date", "22-Jan-2014") in kinds(values)
+    res = client.get(f"/api/v1/documents/{doc_id}/pages/1/image", params={"highlight": "22-Jan-2014"})
+    assert res.status_code == 200, res.text
+    assert res.headers["X-Value-Located"] == "yes"
+    assert client.get(f"/api/v1/documents/{doc_id}/pages/1/image", params={"highlight": "31-12-1999"}).headers["X-Value-Located"] == "no"
