@@ -100,44 +100,34 @@ interface CaseContextType {
 
 const CaseContext = createContext<CaseContextType | undefined>(undefined);
 
-function purgeLegacyMockStorageOnce() {
+// Client data (cases, documents, findings, queries, reports) is never stored in the browser (R-26):
+// it stayed on shared office computers after logout. It is held in memory and loaded from the
+// server. Earlier versions wrote it to localStorage; those copies are deleted on load.
+const LEGACY_CLIENT_DATA_KEYS = ["lsr_cases", "lsr_documents", "lsr_findings", "lsr_queries", "lsr_reports", "lsr_clean_initial_v3"];
+
+function purgeStoredClientData() {
   if (typeof window === "undefined") return;
   try {
-    const initialized = localStorage.getItem("lsr_clean_initial_v3");
-    if (!initialized) {
-      localStorage.removeItem("lsr_cases");
-      localStorage.removeItem("lsr_documents");
-      localStorage.removeItem("lsr_findings");
-      localStorage.removeItem("lsr_queries");
-      localStorage.removeItem("lsr_reports");
-      localStorage.setItem("lsr_clean_initial_v3", "true");
-    }
+    LEGACY_CLIENT_DATA_KEYS.forEach((key) => localStorage.removeItem(key));
   } catch {
-    // Ignore localStorage access errors
-  }
-}
-
-function getInitialStorage<T>(key: string, fallback: T): T {
-  if (typeof window === "undefined") return fallback;
-  try {
-    purgeLegacyMockStorageOnce();
-    const item = localStorage.getItem(key);
-    return item ? (JSON.parse(item) as T) : fallback;
-  } catch {
-    return fallback;
+    // Storage may be unavailable (private mode); nothing to purge then.
   }
 }
 
 export function CaseProvider({ children }: { children: React.ReactNode }) {
-  const [cases, setCases] = useState<Case[]>(() => getInitialStorage("lsr_cases", initialCases));
-  const [documents, setDocuments] = useState<CaseDocument[]>(() => getInitialStorage("lsr_documents", initialDocuments));
-  const [findings, setFindings] = useState<ScrutinyFinding[]>(() => getInitialStorage("lsr_findings", initialFindings));
-  const [queries, setQueries] = useState<CaseQuery[]>(() => getInitialStorage("lsr_queries", initialQueries));
-  const [reports, setReports] = useState<Record<string, LSRReportData>>(() => getInitialStorage("lsr_reports", initialReports));
+  const [cases, setCases] = useState<Case[]>(initialCases);
+  const [documents, setDocuments] = useState<CaseDocument[]>(initialDocuments);
+  const [findings, setFindings] = useState<ScrutinyFinding[]>(initialFindings);
+  const [queries, setQueries] = useState<CaseQuery[]>(initialQueries);
+  const [reports, setReports] = useState<Record<string, LSRReportData>>(initialReports);
   const [userProfile, setUserProfile] = useState<UserProfile>(defaultUserProfile);
   const [templates, setTemplates] = useState<ScrutinyRuleTemplate[]>(defaultScrutinyTemplates);
 
   const { profile: authProfile, session } = useAuth();
+
+  useEffect(() => {
+    purgeStoredClientData();
+  }, []);
 
   useEffect(() => {
     if (authProfile) {
@@ -156,14 +146,6 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
   const [backendCheckLoading, setBackendCheckLoading] = useState<boolean>(false);
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-
-  const saveState = (key: string, val: unknown) => {
-    try {
-      localStorage.setItem(key, JSON.stringify(val));
-    } catch {
-      // Ignore local storage errors
-    }
-  };
 
   const addToast = (title: string, message: string, type: "info" | "success" | "warning" = "info") => {
     const newItem: NotificationItem = {
@@ -369,7 +351,6 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
     const serverCase = res.data;
     const updated = [serverCase, ...cases.filter((c) => c.id !== serverCase.id)];
     setCases(updated);
-    saveState("lsr_cases", updated);
     addToast("Case Created", `Case ${serverCase.caseNumber} created.`, "success");
     return serverCase.id;
   };
@@ -384,7 +365,6 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
 
     const updated = cases.filter((c) => c.id !== resolvedId && c.caseNumber !== resolvedId);
     setCases(updated);
-    saveState("lsr_cases", updated);
     addToast("Case Archived", `Matter ${targetCase?.caseNumber || caseId} archived.`, "info");
   };
 
@@ -400,7 +380,6 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
       c.id === resolvedId || c.caseNumber === resolvedId ? { ...c, status, updatedAt: new Date().toISOString() } : c
     );
     setCases(updated);
-    saveState("lsr_cases", updated);
     addToast("Status Updated", `Case stage moved to ${status}.`, "info");
   };
 
@@ -419,7 +398,6 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
 
     const updated = documents.filter((d) => d.id !== docId);
     setDocuments(updated);
-    saveState("lsr_documents", updated);
 
     if (target) {
       setCases((prev) =>
@@ -451,7 +429,6 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
     const saved = res.data;
     const updated = findings.map((f) => (f.id === findingId ? saved : f));
     setFindings(updated);
-    saveState("lsr_findings", updated);
 
     // The server adds the report condition for accepted findings. Reload instead of writing the
     // report from the browser, which could overwrite it with stale or invented content.
@@ -471,7 +448,6 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
       if (res.success && res.data) {
         const updated = [res.data, ...findings];
         setFindings(updated);
-        saveState("lsr_findings", updated);
         addToast("Finding Recorded", "Advocate scrutiny observation saved to database.", "success");
         return;
       }
@@ -498,7 +474,6 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
         const otherFindings = findings.filter((f) => f.caseId !== resolvedId && f.caseId !== caseId);
         const merged = [...serverFindings, ...otherFindings];
         setFindings(merged);
-        saveState("lsr_findings", merged);
         updateCaseStatus(resolvedId, "Scrutiny Review");
         // Say which engine actually ran (P0-04): rule checks must never be presented as AI review.
         const pending = serverFindings.filter((f) => f.lawyerDecision === "pending");
@@ -553,7 +528,6 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
     if (res.success && res.data) {
       const updated = [res.data, ...queries];
       setQueries(updated);
-      saveState("lsr_queries", updated);
       addToast("Query Drafted", `${res.data.queryCode} saved as a draft. Approve it before it can go to the bank.`, "success");
       return;
     }
@@ -564,7 +538,6 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
   const replaceQuery = (saved: CaseQuery) => {
     const updated = queries.map((q) => (q.id === saved.id ? saved : q));
     setQueries(updated);
-    saveState("lsr_queries", updated);
   };
 
   const updateQueryStatus = async (queryId: string, status: QueryStatus) => {
@@ -602,7 +575,6 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
     }
     const updated = queries.filter((q) => q.id !== queryId);
     setQueries(updated);
-    saveState("lsr_queries", updated);
     addToast("Query Deleted", "Requisition removed.", "info");
   };
 
@@ -617,7 +589,6 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
   const storeReport = (resolvedId: string, caseId: string, saved: LSRReportData) => {
     const newReports = { ...reports, [resolvedId]: saved, [caseId]: saved };
     setReports(newReports);
-    saveState("lsr_reports", newReports);
   };
 
   const updateReportData = async (caseId: string, data: Partial<LSRReportData>) => {

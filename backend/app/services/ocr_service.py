@@ -126,3 +126,38 @@ def rapidocr_page(page) -> str:
         raise RuntimeError("RapidOCR unavailable")
     result, _ = engine(page.get_pixmap(dpi=150).tobytes("png"))  # 150 DPI, as before P1-04
     return "\n".join(str(item[1]).strip() for item in (result or []) if len(item) > 1 and str(item[1]).strip())
+
+
+# ---------------------------------------------------------------- scan quality (P1-14)
+# Calibrated on the public TN samples (2026-11-07): original scans 400-16000, Gaussian-blurred
+# copies 3-290, low-resolution copies 11-800, a soft phone photo of a stamp-paper deed 50.
+# Conservative on purpose: a "poor" page only produces a draft query for the advocate.
+SHARPNESS_POOR_BELOW = 150.0
+INK_BLANK_BELOW = 0.003  # share of dark pixels; less than this is a blank or nearly blank page
+QUALITY_GOOD, QUALITY_POOR, QUALITY_BLANK = "good", "poor", "blank"
+
+
+def scan_quality(page) -> tuple:
+    """
+    Returns (quality, sharpness) for a scanned page: the variance of the Laplacian around the
+    ink, at a fixed 1600 px width. Blurred, faint or low-resolution scans score low.
+    """
+    import numpy as np
+    zoom = 1600.0 / max(page.rect.width, 1.0)
+    pix = page.get_pixmap(matrix=__import__("pymupdf").Matrix(zoom, zoom), colorspace="gray", alpha=False)
+    g = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.stride)[:, :pix.width].astype(np.float64)
+    if g.size == 0:
+        return QUALITY_BLANK, 0.0
+    # "Marks" are anything visibly darker than paper (< 200), so a washed-out, blurred page of
+    # grey smudges counts as poor, not blank. Sharpness is measured around those marks.
+    marks = g < 200
+    if float(marks.mean()) < INK_BLANK_BELOW:
+        return QUALITY_BLANK, 0.0
+    lap = g[1:-1, :-2] + g[1:-1, 2:] + g[:-2, 1:-1] + g[2:, 1:-1] - 4.0 * g[1:-1, 1:-1]
+    dark = marks[1:-1, 1:-1]
+    near = np.zeros_like(dark)
+    for dy in range(-2, 3):  # 5x5 neighbourhood of the ink: text edges, not blank paper
+        for dx in range(-2, 3):
+            near |= np.roll(np.roll(dark, dy, axis=0), dx, axis=1)
+    sharpness = float(lap[near].var()) if near.any() else 0.0
+    return (QUALITY_POOR if sharpness < SHARPNESS_POOR_BELOW else QUALITY_GOOD), round(sharpness, 1)

@@ -45,7 +45,7 @@ Severity: **H** high (legal, security or data-loss risk) · **M** medium · **L*
 
 | ID | Sev | Finding | Evidence | Fixed in |
 |---|---|---|---|---|
-| R-26 | M | Case data (cases, findings, queries, reports, extracted text snippets) is cached in browser `localStorage`, so confidential client data persists on shared office computers | `frontend/src/context/case-context.tsx` (`saveState`) | Phase 3 |
+| R-26 | M | Case data (cases, findings, queries, reports, extracted text snippets) is cached in browser `localStorage`, so confidential client data persists on shared office computers | `frontend/src/context/case-context.tsx` (`saveState`) | P1-15 |
 | R-27 | H | The frontend showed actions as done when the server refused them: local signing and unsigning, local queries with pre-approved text, ignored query-status errors, and local-only findings. It also invented a draft report whose fabricated conditions could be written to the database when a finding was accepted | `frontend/src/context/case-context.tsx` | P0-01, P0-02, P0-05 |
 | R-28 | M | Manual findings sent a made-up document id (`doc-manual`), which breaks the foreign key on PostgreSQL; the document link was not checked against the case | scrutiny page, `backend/app/api/v1/scrutiny.py` | P0-04 |
 | R-29 | L | The test suite was order-dependent: tables were created only as a side effect of an earlier test starting the app | `backend/tests/conftest.py` | P0 (session fixture) |

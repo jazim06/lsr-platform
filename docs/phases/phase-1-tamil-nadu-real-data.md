@@ -214,6 +214,31 @@ Record the answer in an ADR.
   - The running dev backend reports the anon-key problem.
   - Frontend: `tsc` clean, ESLint at baseline, build OK.
 
+### [x] P1-14 Flag blurred or faint scans; draft a request for a legible copy
+
+- **Problem:** a blurred, faint or low-resolution scan was read anyway, and OCR or the AI then guessed (R-39). The advocate's usual response, asking the bank for a legible copy, was not offered.
+- **Change:**
+  - `ocr_service.scan_quality()` rates each scanned page good / poor / blank, using the variance of the Laplacian around the visible marks at 1600 px. It takes about 0.13 s per page.
+  - The result is stored in `document_pages.scan_quality` (migration `20261113_phase1_scan_quality.sql`). The API returns `hardToReadPages` per document, and the documents page shows an amber "Pages N hard to read" badge.
+  - A code check (alongside the AI) reports "Not Clearly Legible: <file> (pages N)" with a draft request for a legible copy. Pages that show marks but yielded no text count; blank pages do not.
+- **Calibration** (public samples plus blurred copies):
+  - All 15 original scans rate good (lowest score 541).
+  - Heavy blur: 15 of 15 poor.
+  - Light blur: 10 of 15 poor.
+  - Low resolution: 6 of 15 poor.
+  - The threshold is conservative so normal scans are not flagged; re-tune it on the advocate's real scans (P1-10).
+- **Evidence:** `tests/test_phase1_scan_quality.py`, 7 tests. Full suite: 192 passed, 2 skipped.
+
+### [x] P1-15 No client data in browser storage (R-26)
+
+- **Problem:** cases, documents (with extracted text snippets), findings, queries and reports were written to `localStorage`. They stayed on the computer after logout and could be read by the next user of a shared office machine.
+- **Change:**
+  - Client data is held in memory only and loaded from the server at login and on each case page.
+  - On load, copies stored by earlier versions are deleted.
+  - Only UI preferences and the sidebar state remain in browser storage.
+  - Supabase's own login session (supabase-js) is still kept in the browser; signing out removes it.
+- **Evidence:** `tests/test_phase1_browser_storage.py` fails if any frontend code (other than those two files) writes to localStorage, sessionStorage or IndexedDB, and checks the purge list. Frontend `tsc` clean, ESLint at baseline, build OK.
+
 ## Inputs needed from the advocate
 
 1. 5 anonymised past cases (documents, his queries, his LSR). Later 20–30.
@@ -231,3 +256,4 @@ Record the answer in an ADR.
 - 2026-11-07 — P1-06: Tamil Nadu document types and vocabulary across UI, AI prompt, rules and LSR; found and fixed R-47 (Tamil agricultural findings discarded), R-48 ("0 years traced"), R-49 (invented bank policy in templates).
 - 2026-11-07 — P1-08: Tamil prints correctly in the LSR and bank letter (Hind Madurai, HarfBuzz shaping, modern letter forms); chamber place on reports.
 - 2026-11-07 — P1-01, P1-02 and P1-05 merged to `main` at the owner's request; the rest of Phase 1 continues on `phase-1/tamil-nadu-real-data`.
+- 2026-11-13 — P1-08 merged. P1-14 (blurred-scan check with draft legible-copy query) and P1-15 (no client data in browser storage, R-26) done on the branch.

@@ -93,6 +93,8 @@ export interface CaseDocument {
   confidenceScore: number;
   /** How the server read the pages: text_layer, tesseract, gemini, rapidocr, mixed, none, legacy, pending (P1-04). */
   readMethod?: string;
+  /** Scanned pages that are blurred, faint or unreadable (P1-14). */
+  hardToReadPages?: number[];
   isSupplementary?: boolean;
   sampleSnippets?: Array<{ page: number; text: string }>;
   fileUrl?: string;

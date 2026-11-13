@@ -571,6 +571,8 @@ Respond in valid JSON format with a list of 'findings'.
             })
             return findings
 
+        findings.extend(AiScrutinyService._legibility_findings(documents_with_pages))
+
         # -------------------------------------------------------------
         # Rule 1: Form 15 Encumbrance Certificate Verification
         # -------------------------------------------------------------
@@ -601,6 +603,42 @@ Respond in valid JSON format with a list of 'findings'.
             findings.extend(AiScrutinyService._ec_period_findings(ec_docs))
 
         return findings
+
+    @staticmethod
+    def _legibility_findings(documents_with_pages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        P1-14: a scanned page that is blurred, faint or low resolution (or shows ink but yielded no
+        text) is flagged, with a draft request for a legible copy, instead of trusting a guessed reading.
+        """
+        out = []
+        for d in documents_with_pages:
+            bad = [p["page_number"] for p in d.get("pages", [])
+                   if p.get("scan_quality") == "poor"
+                   or (p.get("ocr_engine") == "none" and p.get("scan_quality") not in (None, "blank"))]
+            if not bad:
+                continue
+            pages = ", ".join(str(n) for n in bad)
+            label = "page" if len(bad) == 1 else "pages"
+            doc_type = d.get("doc_type") or "document"
+            out.append({
+                "title": f"Not Clearly Legible: {d['file_name']} ({label} {pages})",
+                "category": "Other Observation",
+                "severity": "warning",
+                "description": (f"{label.capitalize()} {pages} of this scan are blurred, faint or low resolution, so the "
+                                "machine reading may be wrong or incomplete. Check the original; if it is also unclear, "
+                                "ask the bank for a legible copy."),
+                "source_doc_id": d["id"],
+                "source_doc_name": d["file_name"],
+                "page_number": bad[0],
+                "evidence_snippet": "",
+                "ai_confidence": 1.0,
+                "suggested_query_text": (f"The copy of the {doc_type} furnished ({d['file_name']}, {label} {pages}) is not "
+                                         "clearly legible. Please furnish a clear, legible copy."),
+                "lawyer_decision": "pending",
+                "lawyer_notes": "",
+                "is_ai_generated": True,
+            })
+        return out
 
     @staticmethod
     def _execute_rule_engine(
