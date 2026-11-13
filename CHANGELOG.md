@@ -11,6 +11,9 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ### Added
 - Tamil + English OCR (Tesseract, built into PyMuPDF) for scanned pages, and optional Gemini OCR (`OCR_CLOUD_ENGINE=gemini`, off by default) with Tesseract kept as the cross-check. Scans are read in the background (`Extracting Text`); the API reports `readMethod` per document and `ocrEngine` per page. `python -m app.tools.fetch_tessdata` installs the models. (P1-04)
 
+### Added
+- Tamil text in the LSR and bank-letter PDFs (Hind Madurai font, HarfBuzz shaping, modern letter forms); a PDF with Tamil is refused rather than printed unshaped. The chamber's place (profile setting) prints under the signature. (P1-08)
+
 ### Changed
 - Tamil Nadu document types (22, with Tamil names) replace the Karnataka ones throughout: upload menu, checklist, intake ("Patta No.", Tamil Nadu banks), case page, LSR, AI prompt and rule keywords. One list in `backend/app/core/tn_documents.py`, mirrored in `frontend/src/lib/document-types.ts`. (P1-06, R-01)
 
@@ -29,7 +32,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - The EC rule reads Tamil search periods ("<date> (முதல்) <date> வரை"), including OCR-garbled ones. (P1-05, R-37)
 
 ### Developer setup
-- **Before deploying:** apply `supabase/migrations/20261107_phase1_ocr_provenance.sql`. Local SQLite: add the two `document_pages` columns or delete `backend/lsr_local.db`.
+- **Before deploying:** apply `supabase/migrations/20261107_phase1_ocr_provenance.sql` and `20261107_phase1_profile_place.sql`; `pip install -r requirements.txt` adds `uharfbuzz`. Local SQLite: add the two `document_pages` columns or delete `backend/lsr_local.db`.
 - Run `python -m app.tools.fetch_tessdata` once (the Docker image does it at build). New settings: `TESSDATA_DIR`, `OCR_TESSERACT_LANGS`, `OCR_CLOUD_ENGINE`, `OCR_CLOUD_TIMEOUT_SECONDS`.
 - `.dockerignore` files keep secrets, local data and `node_modules` out of images. (R-41)
 - New backend settings: `GEMINI_FALLBACK_MODELS` (default `gemini-3.5-flash`), `GEMINI_TIMEOUT_SECONDS` (45), `GEMINI_TOTAL_BUDGET_SECONDS` (100), `GEMINI_RETRIES` (2).
