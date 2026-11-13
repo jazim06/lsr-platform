@@ -223,6 +223,7 @@ def download_query_letter(
         "barEnrollmentNumber": lawyer.bar_enrollment_number if lawyer else "",
         "chamberName": lawyer.chamber_name if lawyer else "",
         "chamberAddress": lawyer.chamber_address if lawyer else "",
+        "place": (lawyer.place or "") if lawyer else "",
     }
     case_data = {
         "case_number": case.case_number,

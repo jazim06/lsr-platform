@@ -59,6 +59,7 @@ interface ProfileFormProps {
     chamberName: string;
     phone: string;
     address: string;
+    place: string;
     role: string;
   };
 }
@@ -73,6 +74,7 @@ function ProfileForm({ initial }: ProfileFormProps) {
   const [chamberName, setChamberName] = useState(initial.chamberName);
   const [phone, setPhone] = useState(initial.phone);
   const [address, setAddress] = useState(initial.address);
+  const [place, setPlace] = useState(initial.place);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -89,6 +91,7 @@ function ProfileForm({ initial }: ProfileFormProps) {
       chamberName,
       phone,
       address,
+      place,
     };
 
     const res = await updateProfile(updatePayload);
@@ -228,6 +231,19 @@ function ProfileForm({ initial }: ProfileFormProps) {
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#E3E9F2] text-xs text-[#172B4D] focus:outline-none focus:ring-2 focus:ring-[#2457C5]/30 focus:border-[#2457C5]"
               />
             </div>
+
+            <div>
+              <label className="block font-semibold text-[#172B4D] mb-1.5">
+                Place <span className="text-[#66758A] font-normal">(printed under your signature)</span>
+              </label>
+              <input
+                type="text"
+                value={place}
+                onChange={(e) => setPlace(e.target.value)}
+                placeholder="e.g. Chennai"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#E3E9F2] text-xs text-[#172B4D] focus:outline-none focus:ring-2 focus:ring-[#2457C5]/30 focus:border-[#2457C5]"
+              />
+            </div>
           </div>
 
           <div className="pt-4 border-t border-[#E3E9F2]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -264,6 +280,7 @@ export default function SettingsProfilePage() {
         chamberName: profile.chamberName || "",
         phone: profile.phone || "",
         address: profile.address || "",
+        place: profile.place || "",
         role: profile.role || "Senior Empaneled Advocate",
       };
     }
@@ -276,10 +293,11 @@ export default function SettingsProfilePage() {
         chamberName: meta.chamber_name || "",
         phone: meta.phone || "",
         address: meta.address || "",
+        place: "",
         role: "Senior Empaneled Advocate",
       };
     }
-    return { name: "", email: "", barNumber: "", chamberName: "", phone: "", address: "", role: "Senior Empaneled Advocate" };
+    return { name: "", email: "", barNumber: "", chamberName: "", phone: "", address: "", place: "", role: "Senior Empaneled Advocate" };
   })();
 
   return (

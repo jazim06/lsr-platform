@@ -231,6 +231,7 @@ def export_case_report_pdf(
         "barEnrollmentNumber": lawyer.bar_enrollment_number if lawyer else "",
         "chamberName": lawyer.chamber_name if lawyer else "",
         "chamberAddress": lawyer.chamber_address if lawyer else "",
+        "place": (lawyer.place or "") if lawyer else "",
         "chainOfTitleNarrative": report.chain_of_title_narrative,
         "encumbranceVerificationNotes": report.encumbrance_verification_notes,
         "revenueRecordsNotes": report.revenue_records_notes,

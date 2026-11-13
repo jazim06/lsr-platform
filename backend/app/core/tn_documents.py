@@ -58,6 +58,14 @@ DOCUMENT_TYPES: List[Dict[str, object]] = [
 DOCUMENT_TYPE_VALUES = [str(d["value"]) for d in DOCUMENT_TYPES]
 
 
+def document_type_label(value: str) -> str:
+    """"Patta / Chitta (பட்டா / சிட்டா)"; older type names are returned as stored."""
+    for d in DOCUMENT_TYPES:
+        if d["value"] == value:
+            return f"{d['value']} ({d['tamil']})"
+    return value
+
+
 def prompt_glossary() -> str:
     """Document types with Tamil names, for the AI prompt."""
     return "; ".join(f"{d['value']} ({d['tamil']})" for d in DOCUMENT_TYPES if d["group"] != "other")

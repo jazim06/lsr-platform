@@ -163,6 +163,7 @@ export async function fetchMyProfileFromBackend(): Promise<ApiResponse<UserProfi
         chamberName: data.chamberName || "",
         phone: data.phone || "",
         address: data.chamberAddress || "",
+        place: data.place || "",
       },
     };
   } catch (err: unknown) {
@@ -189,6 +190,7 @@ export async function updateMyProfileOnBackend(
         barEnrollmentNumber: profileData.barEnrollmentNumber,
         chamberName: profileData.chamberName,
         chamberAddress: profileData.address,
+        place: profileData.place,
         phone: profileData.phone,
       }),
     });
@@ -209,6 +211,7 @@ export async function updateMyProfileOnBackend(
         chamberName: data.chamberName || "",
         phone: data.phone || "",
         address: data.chamberAddress || "",
+        place: data.place || "",
       },
     };
   } catch (err: unknown) {
