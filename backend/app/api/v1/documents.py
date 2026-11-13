@@ -122,6 +122,9 @@ def _store_extraction(db: Session, doc: DocumentModel, extraction) -> None:
         sum(1 for p in pages_data if p.get("ocr_engine") == ocr_service.TEXT_LAYER) / len(pages_data), 3
     ) if pages_data else 0.0
     doc.processing_status = "Review Ready" if readable else "Failed"
+    # Machine-read values for the advocate to confirm (P1-16, ADR-0004).
+    from app.api.v1.values import store_values_for_document
+    store_values_for_document(db, doc, pages_data)
     for page in pages_data:
         db.add(DocumentPageModel(
             document_id=doc.id,

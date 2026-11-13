@@ -7,6 +7,7 @@ from app.api.v1.scrutiny import router as scrutiny_router
 from app.api.v1.queries import router as queries_router
 from app.api.v1.reports import router as reports_router
 from app.api.v1.profile import router as profile_router
+from app.api.v1.values import router as values_router
 
 api_v1_router = APIRouter()
 
@@ -19,3 +20,4 @@ api_v1_router.include_router(documents_router, prefix="", tags=["Documents"])
 api_v1_router.include_router(scrutiny_router, prefix="", tags=["Scrutiny"])
 api_v1_router.include_router(queries_router, prefix="", tags=["Queries"])
 api_v1_router.include_router(reports_router, prefix="", tags=["Reports"])
+api_v1_router.include_router(values_router, prefix="", tags=["Values"])

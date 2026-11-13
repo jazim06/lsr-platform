@@ -102,6 +102,7 @@ class DocumentModel(Base):
     case = relationship("CaseModel", back_populates="documents")
     pages = relationship("DocumentPageModel", back_populates="document", cascade="all, delete-orphan")
     findings = relationship("ScrutinyFindingModel", back_populates="source_doc")
+    values = relationship("ExtractedValueModel", cascade="all, delete-orphan")
 
 
 class DocumentPageModel(Base):
@@ -190,3 +191,25 @@ class LSRReportModel(Base):
     updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
     case = relationship("CaseModel", back_populates="report")
+
+
+class ExtractedValueModel(Base):
+    """
+    A value read by machine from a document page (P1-16, ADR-0004): date, survey number, document
+    number, patta number or extent. Unconfirmed until the advocate checks it against the page.
+    """
+    __tablename__ = "extracted_values"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    case_id = Column(String(36), ForeignKey("cases.id", ondelete="CASCADE"), nullable=False, index=True)
+    document_id = Column(String(36), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True)
+    page_number = Column(Integer, nullable=False)
+    kind = Column(String(30), nullable=False)          # date, survey_number, document_number, patta_number, extent
+    value = Column(String(255), nullable=False)        # exactly as read
+    context = Column(Text, nullable=True)              # the surrounding text it was read from
+    engine = Column(String(30), nullable=False)        # text_layer, tesseract, gemini, rapidocr
+    crosscheck = Column(String(20), nullable=False)    # exact, agrees, disagrees, single_engine
+    status = Column(String(20), nullable=False, default="unconfirmed")  # unconfirmed, confirmed, corrected
+    corrected_value = Column(String(255), nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now)

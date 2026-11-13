@@ -7,7 +7,7 @@ import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { WorkflowStepper } from "@/components/workflow-stepper";
 import { useCases } from "@/context/case-context";
 import { LegalOpinionOutcome } from "@/types";
-import { downloadAuthenticatedFile, reportPdfPath } from "@/lib/api";
+import { downloadAuthenticatedFile, fetchCaseValues, reportPdfPath } from "@/lib/api";
 import {
   IconArrowLeft,
   IconPrinter,
@@ -44,6 +44,22 @@ function CaseReportContent() {
       loadCaseDetails(caseId);
     }
   }, [caseId, loadCaseDetails]);
+
+  // Machine-read values not yet checked against the page (P1-16, ADR-0004).
+  const [unconfirmedValues, setUnconfirmedValues] = useState<{ total: number; disagree: number } | null>(null);
+  React.useEffect(() => {
+    if (!caseId) return;
+    let active = true;
+    fetchCaseValues(caseId).then((res) => {
+      if (active && res.success && res.data) {
+        const open = res.data.filter((v) => v.status === "unconfirmed");
+        setUnconfirmedValues({ total: open.length, disagree: open.filter((v) => v.crosscheck === "disagrees").length });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [caseId]);
 
   const currentCase = getCaseById(caseId);
   const documents = getDocumentsByCaseId(caseId);
@@ -231,6 +247,17 @@ function CaseReportContent() {
         {!report.isSigned && !canSign && (
           <div className="no-print rounded-xl border border-[#C7D2E1] bg-[#F7F9FC] px-4 py-3 text-xs text-[#172B4D]">
             <strong>Before you can approve this report:</strong> {signBlockers.join(" and ")}. Use “Edit Report”.
+          </div>
+        )}
+
+        {!report.isSigned && unconfirmedValues && unconfirmedValues.total > 0 && (
+          <div className="no-print rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+            <strong>{unconfirmedValues.total} machine-read value(s) are not yet checked against the page</strong>
+            {unconfirmedValues.disagree > 0 && <> ({unconfirmedValues.disagree} where the OCR engines disagree)</>}. Survey
+            numbers, extents and dates in this report should be confirmed first.{" "}
+            <Link href={`/cases/${caseId}/values`} className="font-bold underline">
+              Check values
+            </Link>
           </div>
         )}
 

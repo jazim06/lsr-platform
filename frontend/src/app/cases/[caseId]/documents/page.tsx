@@ -597,6 +597,12 @@ function CaseDocumentsContent() {
               </p>
             </div>
             <Link
+              href={`/cases/${caseId}/values`}
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/30 text-white text-xs font-bold whitespace-nowrap self-start sm:self-auto"
+            >
+              <span>Check Values</span>
+            </Link>
+            <Link
               href={`/cases/${caseId}/scrutiny`}
               className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#2457C5] hover:bg-[#1B449E] text-white text-xs font-bold shadow-md shadow-[#16325C]/30 transition-all whitespace-nowrap self-start sm:self-auto transform hover:-translate-y-0.5"
             >
