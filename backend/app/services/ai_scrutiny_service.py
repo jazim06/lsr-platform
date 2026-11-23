@@ -151,7 +151,8 @@ REQUIRED_EC_YEARS = 30
 _MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], start=1)}
 _DATE_NUM = r"\d{1,2}[./-]\d{1,2}[./-]\d{4}"
-_DATE_MON = r"\d{1,2}(?:st|nd|rd|th)?[\s./-]*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s.,/-]*\d{4}"
+# "23rd Day of October 2013" is how deeds write dates (seen in the first real file, P1-18).
+_DATE_MON = r"\d{1,2}(?:st|nd|rd|th)?[\s./-]*(?:day\s+of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s.,/-]*\d{4}"
 _DATE_ANY = rf"(?:{_DATE_NUM}|{_DATE_MON})"
 _RANGE_SEP = r"\s*(?:to|till|until|upto|up\s+to|-|–|—)\s*"
 _EC_DATE_RANGE_RE = re.compile(rf"({_DATE_ANY}){_RANGE_SEP}({_DATE_ANY})", re.IGNORECASE)
@@ -174,7 +175,7 @@ def _parse_ec_date(raw: str) -> Optional[date]:
     if m:
         day, month, year = (int(g) for g in m.groups())
     else:
-        m = re.fullmatch(r"(\d{1,2})(?:st|nd|rd|th)?[\s./-]*([a-z]+)[\s.,/-]*(\d{4})", s, re.IGNORECASE)
+        m = re.fullmatch(r"(\d{1,2})(?:st|nd|rd|th)?[\s./-]*(?:day\s+of\s+)?([a-z]+)[\s.,/-]*(\d{4})", s, re.IGNORECASE)
         if not m:
             return None
         day, month, year = int(m.group(1)), _MONTHS.get(m.group(2)[:3].lower()), int(m.group(3))
@@ -572,6 +573,9 @@ Respond in valid JSON format with a list of 'findings'.
             return findings
 
         findings.extend(AiScrutinyService._legibility_findings(documents_with_pages))
+        # Title checks on the text: cited documents, power of attorney, cash, flat (UDS), revenue records (P1-18).
+        from app.services.title_checks import title_check_findings
+        findings.extend(title_check_findings(documents_with_pages))
 
         # -------------------------------------------------------------
         # Rule 1: Form 15 Encumbrance Certificate Verification
@@ -582,6 +586,10 @@ Respond in valid JSON format with a list of 'findings'.
                     or bool(re.search(r"\b(ec|form[-_ ]?15|form[-_ ]?16)\b", target)))
 
         ec_docs = [d for d in documents_with_pages if is_ec_doc(d)]
+        from app.services.value_extraction import extract_from_pages
+        _surveys = [v["value"] for d in documents_with_pages for v in extract_from_pages(d.get("pages", []))
+                    if v["kind"] == "survey_number"]
+        survey_txt = f" for Survey No. {_surveys[0]}" if _surveys else ""
         if not ec_docs:
             findings.append({
                 "title": "Missing Mandatory Form 15 Encumbrance Certificate",
@@ -594,7 +602,7 @@ Respond in valid JSON format with a list of 'findings'.
                 "page_number": 1,
                 "evidence_snippet": "No Encumbrance Certificate among the uploaded documents.",
                 "ai_confidence": 0.99,
-                "suggested_query_text": f"Please furnish the Encumbrance Certificate (Form 15 / Form 16) from the jurisdictional Sub-Registrar Office for a continuous period of {REQUIRED_EC_YEARS} years up to date.",
+                "suggested_query_text": f"Please furnish the Encumbrance Certificate (Form 15 / Form 16){survey_txt} from the jurisdictional Sub-Registrar Office for a continuous period of {REQUIRED_EC_YEARS} years up to date, listing every transaction on the property.",
                 "lawyer_decision": "pending",
                 "lawyer_notes": "",
                 "is_ai_generated": True,
@@ -624,7 +632,7 @@ Respond in valid JSON format with a list of 'findings'.
                 "title": f"Not Clearly Legible: {d['file_name']} ({label} {pages})",
                 "category": "Other Observation",
                 "severity": "warning",
-                "description": (f"{label.capitalize()} {pages} of this scan are blurred, faint or low resolution, so the "
+                "description": (f"{label.capitalize()} {pages} of this scan {'is' if len(bad) == 1 else 'are'} blurred, faint or low resolution, so the "
                                 "machine reading may be wrong or incomplete. Check the original; if it is also unclear, "
                                 "ask the bank for a legible copy."),
                 "source_doc_id": d["id"],
@@ -656,6 +664,8 @@ Respond in valid JSON format with a list of 'findings'.
         findings = AiScrutinyService._code_checks(documents_with_pages)
         if not documents_with_pages:
             return findings
+        # Specific cited title deeds already ask for the link deeds; the generic estimate below would repeat it.
+        cited_title_deeds = any(f["title"].startswith("Cited ") and f["severity"] == "critical" for f in findings)
 
         primary_doc = documents_with_pages[0]
         primary_pages = primary_doc.get("pages", [])
@@ -675,7 +685,9 @@ Respond in valid JSON format with a list of 'findings'.
                 years_found.append(int(year_match.group(1)))
         earliest_year = min(years_found) if years_found else None
 
-        if earliest_year is None:
+        if cited_title_deeds:
+            pass
+        elif earliest_year is None:
             # No deed date was read: the period is unknown, not "0 years" (ADR-0001).
             findings.append({
                 "title": "Title Flow Period Not Detected — Check Prior Link Deeds",
@@ -696,7 +708,7 @@ Respond in valid JSON format with a list of 'findings'.
         else:
             span_years = current_year - earliest_year
 
-        if span_years is not None and (not has_mother_deed or span_years < 30):
+        if not cited_title_deeds and span_years is not None and (not has_mother_deed or span_years < 30):
             date_quote = None
             if primary_pages:
                 p1_text = primary_pages[0].get("raw_text", "")
@@ -705,22 +717,27 @@ Respond in valid JSON format with a list of 'findings'.
                     date_quote = m.group(1)
 
             evidence_str = (
-                f"Primary deed dated: {date_quote}. Link deeds needed from {current_year - 30} to {earliest_year}."
+                f"Primary deed dated: {date_quote}. Link deeds needed from {min(current_year - 30, earliest_year)} to {max(current_year - 30, earliest_year)}."
                 if date_quote
-                else f"Earliest date read from the uploaded documents: {earliest_year}. Link deeds needed from {current_year - 30} to {earliest_year}."
+                else f"Earliest date read from the uploaded documents: {earliest_year}. Link deeds needed from {min(current_year - 30, earliest_year)} to {max(current_year - 30, earliest_year)}."
             )
 
+            if span_years >= 30:
+                # The earliest date read is old enough; the deeds themselves are still not furnished.
+                needed_from, needed_to = earliest_year, current_year - 30
+            else:
+                needed_from, needed_to = current_year - 30, earliest_year
             findings.append({
                 "title": f"Prior Link Deeds Needed — Earliest Dated Document {earliest_year} ({span_years} Years)",
                 "category": "Missing Mandatory Document",
                 "severity": "warning",
-                "description": f"The earliest date read from the uploaded documents is {earliest_year}, {span_years} years ago. Bank title scrutiny normally requires an unbroken 30-year flow of title. Certified copies of antecedent link deeds establishing flow of title from {current_year - 30} to {earliest_year} should be produced.",
+                "description": f"The earliest date read from the uploaded documents is {earliest_year}, {span_years} years ago. Bank title scrutiny normally requires an unbroken 30-year flow of title. Certified copies of antecedent link deeds establishing flow of title from {min(needed_from, needed_to)} to {max(needed_from, needed_to)} should be produced.",
                 "source_doc_id": primary_doc["id"],
                 "source_doc_name": primary_doc["file_name"],
                 "page_number": 1,
                 "evidence_snippet": evidence_str,
                 "ai_confidence": 0.96,
-                "suggested_query_text": f"Vendor / Borrower to furnish certified copies of prior link deeds covering the period from {current_year - 30} to {earliest_year}.",
+                "suggested_query_text": f"Vendor / Borrower to furnish certified copies of prior link deeds covering the period from {min(needed_from, needed_to)} to {max(needed_from, needed_to)}.",
                 "lawyer_decision": "pending",
                 "lawyer_notes": "",
                 "is_ai_generated": True,
@@ -817,10 +834,23 @@ Respond in valid JSON format with a list of 'findings'.
         # -------------------------------------------------------------
         # Rule 4: Grounded Encumbrance & Mortgage Search in Deed Text
         # -------------------------------------------------------------
+        # A deed's covenants say the property is "free from all encumbrance ... or charges of any kind" and
+        # "not subject to any subsisting mortgage": statements that there is NO charge. Those are skipped;
+        # in the first real deed they were flagged as a critical charge (P1-18).
+        negation = re.compile(r"free\s+(?:from|of)|not\s+subject|\bno\s+(?:subsisting|other|encumbrance|charge|mortgage)|"
+                              r"\bnot\b.{0,40}\b(?:any|created)\b|\bwithout\b|\bnil\b|\bnone\b|have\s+not|has\s+not|"
+                              r"\bnor\b|discharg", re.IGNORECASE)
         for p in primary_pages:
             p_text = p.get("raw_text", "")
-            # English and Tamil (அடமான = mortgage, ஜப்தி = attachment).
-            m = re.search(r"([^\.\n]*(?:mortgage|charge|hypothecat|court\s+attachment|lis\s+pendens|அடமான|ஜப்தி)[^\.\n]*)", p_text, re.IGNORECASE)
+            # Sentences, not lines: OCR breaks sentences across lines.
+            sentences = re.split(r"(?<=[.;])\s+", re.sub(r"\s+", " ", p_text))
+            m = None
+            for sentence in sentences:
+                # English and Tamil (அடமான = mortgage, ஜப்தி = attachment).
+                hit = re.search(r"mortgage|charge|hypothecat|court\s+attachment|lis\s+pendens|அடமான|ஜப்தி", sentence, re.IGNORECASE)
+                if hit and not negation.search(sentence):
+                    m = re.match(r"(.*)", sentence)
+                    break
             if m:
                 clean_snip = m.group(1).strip()
                 if len(clean_snip) > 15:

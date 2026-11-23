@@ -131,6 +131,11 @@ function CaseScrutinyContent() {
     return matchSev && matchDec;
   });
 
+  // Summary for the advocate (P1-18): what to ask the bank for, and what to check personally.
+  const pendingFlags = findings.filter((f) => f.lawyerDecision === "pending");
+  const toRequest = pendingFlags.filter((f) => f.category === "Missing Mandatory Document");
+  const toCheck = pendingFlags.filter((f) => f.category !== "Missing Mandatory Document");
+
   const handleSelectFinding = (finding: ScrutinyFinding) => {
     setSelectedFindingId(finding.id);
     setActiveViewerPage(finding.pageNumber || 1);
@@ -441,8 +446,41 @@ function CaseScrutinyContent() {
             <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-[#F7F9FC]">
               {rulesOnly && (
                 <div className="p-3 rounded-xl border border-amber-300 bg-amber-50 text-[11px] text-amber-950 leading-relaxed">
-                  <strong>AI analysis was unavailable.</strong> The flags below come from basic rule checks only
-                  (EC period, missing documents, one boundary). Review the documents yourself before relying on them.
+                  <strong>AI analysis was unavailable.</strong> The flags below come from rule checks only (EC period,
+                  missing and cited documents, power of attorney, cash payment, flat documents, revenue records, scan
+                  legibility). Review the documents yourself before relying on them.
+                </div>
+              )}
+              {pendingFlags.length > 0 && (
+                <div className="p-4 rounded-2xl border border-[#E3E9F2] bg-white space-y-3 text-[11px] text-[#172B4D]">
+                  <div className="font-extrabold text-[#16325C] text-xs">Scrutiny summary — {pendingFlags.length} flag(s) to decide</div>
+                  {toRequest.length > 0 && (
+                    <div>
+                      <div className="font-bold text-[#C03945] mb-1">To request from the bank ({toRequest.length})</div>
+                      <ul className="space-y-0.5 list-disc pl-4">
+                        {toRequest.map((f) => (
+                          <li key={f.id}>
+                            <button onClick={() => handleSelectFinding(f)} className="text-left hover:underline">{f.title}</button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {toCheck.length > 0 && (
+                    <div>
+                      <div className="font-bold text-amber-800 mb-1">To check yourself ({toCheck.length})</div>
+                      <ul className="space-y-0.5 list-disc pl-4">
+                        {toCheck.map((f) => (
+                          <li key={f.id}>
+                            <button onClick={() => handleSelectFinding(f)} className="text-left hover:underline">{f.title}</button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <p className="text-[10px] text-[#66758A]">
+                    Accepting a flag drafts its bank query on the Queries page. Nothing goes to the bank until you approve the wording.
+                  </p>
                 </div>
               )}
               {filteredFindings.length === 0 ? (

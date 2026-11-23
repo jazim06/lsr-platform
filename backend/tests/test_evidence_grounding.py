@@ -64,7 +64,9 @@ def test_ai_hallucination_discarded_when_agricultural_demarcation_absent():
             findings = AiScrutinyService.analyze_case_documents(case_data, docs)
 
             # Hallucinated agricultural finding MUST be rejected
-            agri_titles = [f["title"] for f in findings if "agricultural" in f["title"].lower() or "patta" in f["description"].lower()]
+            # Only the AI's findings are in question here; code checks (e.g. revenue records, P1-18) also mention patta.
+            agri_titles = [f["title"] for f in findings if f.get("detection_source") == "gemini"
+                           and ("agricultural" in f["title"].lower() or "patta" in f["description"].lower())]
             assert len(agri_titles) == 0, f"Expected hallucinated agricultural finding to be discarded, but got: {agri_titles}"
 
 

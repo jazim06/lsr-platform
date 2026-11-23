@@ -158,34 +158,54 @@ class PdfService:
 
     @staticmethod
     def _extract_legal_metadata(text: str) -> Dict[str, Any]:
-        """Extracts registration number, date, and SRO using regex."""
-        metadata = {
-            "registration_number": None,
-            "doc_date": None,
-            "sub_registrar_office": None,
-        }
+        """
+        The document's own registration number, execution date and Sub-Registrar office.
+        A value that cannot be read reliably stays empty (ADR-0001). The first real deed showed why:
+        taking the first "Document No." gave a cited power of attorney's number, and the first date
+        gave a parent deed's date (P1-18).
+        """
+        metadata = {"registration_number": None, "doc_date": None, "sub_registrar_office": None}
+        pages = [pg for pg in re.split(r"\n?--- PAGE \d+ ---\n", text) if pg.strip()] or [text]
 
-        # Look for Doc No / Registration patterns (e.g. KRI-1-08921-2016-17 or 8921/2016)
-        reg_match = re.search(r"(?:Document|Doc|Registration)\s*(?:No\.?|Number|#)?\s*[:\-]?\s*([A-Za-z0-9\-\/]{4,28})", text, re.IGNORECASE)
-        if reg_match:
-            metadata["registration_number"] = reg_match.group(1).strip()
-
-        # Look for Date (e.g. 14th day of October 2016 or 14/10/2016)
-        date_match = re.search(r"(\d{1,2}(?:st|nd|rd|th)?\s+(?:day\s+of\s+)?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\s,]+\d{4})", text, re.IGNORECASE)
-        if date_match:
-            metadata["doc_date"] = date_match.group(1).strip()
+        # Own number: the Sub-Registrar's seal repeats it on most pages; cited numbers appear once or twice.
+        per_page: Dict[str, int] = {}
+        for page_text in pages:
+            for num in {f"{int(n)}/{y}" for n, y in re.findall(r"(?<![\d/])(\d{2,6})\s*/\s*((?:19|20)\d{2})(?!\d)", page_text)}:
+                per_page[num] = per_page.get(num, 0) + 1
+        threshold = max(3, int(0.4 * len(pages)))
+        frequent = sorted((c, n) for n, c in per_page.items() if c >= threshold)
+        if frequent:
+            metadata["registration_number"] = frequent[-1][1]
         else:
-            num_date = re.search(r" (\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{4}) ", text)
-            if num_date:
-                metadata["doc_date"] = num_date.group(1).strip()
+            # A number in the document's own header ("DOCUMENT NO. KRI-1-08921-2016-17" at the top of page 1).
+            # Numbers inside recitals ("registered as Document No. 4711/2014") refer to other deeds and are skipped.
+            head = pages[0][:800] if pages else ""
+            m = re.search(r"(?:Document|Doc|Registration)\s*(?:No\.?|Number|#)\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9\-/]{3,27})",
+                          head, re.IGNORECASE)
+            if m and not re.search(r"(registered\s+as|dated|attorney|vide)\W+(?:\w+\W+){0,3}$", head[:m.start()], re.IGNORECASE):
+                metadata["registration_number"] = m.group(1).strip()
 
-        # Look for Sub-Registrar
-        sro_pattern = r"Sub[- ]Registrar(?:\s+Office)?(?:\s+of\s+)?([A-Za-z\s,]+?)(?:\.|;|\n|,|$)"
-        sro_match = re.search(sro_pattern, text, re.IGNORECASE)
-        if sro_match:
-            sro_name = sro_match.group(1).strip()
-            if len(sro_name) < 50:
-                metadata["sub_registrar_office"] = sro_name
+        # Execution date: "executed ... on this 23rd day of October 2013", or a labelled date.
+        month = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*"
+        for pattern in (
+            rf"executed\b[^.]{{0,60}}?\bon\s+(?:this\s+)?(\d{{1,2}}(?:st|nd|rd|th)?\s+(?:day\s+of\s+)?{month}[\s,]+\d{{4}})",
+            rf"(?:date\s+of\s+execution|executed\s+on)\s*[:\-]?\s*(\d{{1,2}}[/\-.]\d{{1,2}}[/\-.]\d{{4}})",
+            rf"(?:date\s+of\s+execution|executed\s+on)\s*[:\-]?\s*(\d{{1,2}}(?:st|nd|rd|th)?\s+(?:day\s+of\s+)?{month}[\s,]+\d{{4}})",
+            rf"(?<!dated\s)(?<!dated\.\s)\bon\s+this\s+(\d{{1,2}}(?:st|nd|rd|th)?\s+(?:day\s+of\s+)?{month}[\s,]+\d{{4}})",
+            rf"(?m)^\s*Date\s*[:\-]\s*(\d{{1,2}}(?:st|nd|rd|th)?\s+(?:day\s+of\s+)?{month}[\s,]+\d{{4}}|\d{{1,2}}[/\-.]\d{{1,2}}[/\-.]\d{{4}})",
+        ):
+            m = re.search(pattern, text, re.IGNORECASE)
+            if m:
+                metadata["doc_date"] = re.sub(r"\s+", " ", m.group(1)).strip()
+                break
+
+        # Sub-Registrar office: "SRO Saidapet" or "Sub Registrar at / of Saidapet".
+        for pattern in (r"\bS\.?\s?R\.?\s?O\.?[,]?\s+(?:of\s+)?([A-Z][a-z]{3,}(?:\s[A-Z][a-z]{3,})?)",
+                        r"Sub[- ]?Registrar(?:\s+Office)?\s*,?\s*(?:at|of)\s+([A-Z][a-z]{3,}(?:\s[A-Z][a-z]{3,})?)"):
+            m = re.search(pattern, text)
+            if m and m.group(1).lower() not in {"office", "the", "this"}:
+                metadata["sub_registrar_office"] = m.group(1).strip()
+                break
         return metadata
 
 

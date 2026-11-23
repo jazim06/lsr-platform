@@ -56,6 +56,7 @@ export type DocumentType =
   | "Release Deed"
   | "Will / Probate"
   | "Power of Attorney"
+  | "Construction Agreement"
   | "Legal Heir Certificate"
   | "Death Certificate"
   | "Encumbrance Certificate (EC)"
