@@ -285,6 +285,43 @@ Record the answer in an ADR.
   - 2 new tests: word-run search, and a PNG upload outlined from OCR word positions.
   - Full suite: 204 passed, 2 skipped.
 
+### [x] P1-18 First real file: title checks, honest document details, fast OCR
+
+The advocate shared one real client file: a Chennai sale deed of an undivided share of land (a flat), 24 scanned pages on stamp paper, executed through a power agent. It was processed **locally only**: Tesseract, AI off, nothing in the repo. The file and its OCR text stay off GitHub and out of the cloud. A manual scrutiny of the copy was compared with what the system produced.
+
+| Point from the manual scrutiny | Before (system as built) | After P1-18 |
+|---|---|---|
+| Parent sale deed cited but not furnished | — (only a generic "prior link deeds" estimate, with a nonsense period) | ✅ "Cited Sale Deed Not Furnished", with a draft query naming the document number and SRO |
+| Sale through a power agent (registered GPA, 2 weeks before the sale) | — | ✅ What to verify: registered, authorises sale and receipt of consideration, in force, principal alive; draft query |
+| Earlier transfer (the parent sale) also through a power agent | — | ✅ Covered by the same finding (pages listed, "including earlier transfers recited") |
+| Consideration paid in cash to the agent | — | ✅ Warning, with the power-of-attorney point |
+| Undivided-share (flat) sale: construction agreement, plan approval, completion certificate, UDS statement | — | ✅ Draft query, with the survey number |
+| No EC | ✅ | ✅ The query now names the survey number and asks for every transaction |
+| No patta / chitta, A-register, FMB, tax receipt | — | ✅ Draft query, with the survey number |
+| Survey number, extents, dates, document numbers | Partly (missed "23rd Day of October 2013") | ✅ Deed-style dates read. An OCR misread of one digit in a parent deed's date on one page shows up as two different dates in Check Values. |
+| **False "critical" charge** from the covenant "free from all encumbrance … charges of any kind" | ❌ flagged | ✅ Negated statements skipped; a real mortgage recital is still flagged |
+| Document number / date / SRO of the deed | ❌ Wrong: a cited GPA's number, a parent deed's date, garbage office | ✅ Number and date left empty (handwritten seal, OCR-garbled date); SRO read correctly |
+| Reading time (24 scanned pages) | ~7 min idle (42 min with other jobs running) | **61 s** (Tesseract fast models: same Tamil accuracy on the eval set, 72% of Tamil terms; Latin 22/28 vs 23/28) |
+| Registration endorsement roles that appear swapped (photos and thumb impressions) | — | — needs a person, or a vision model (P1-09) |
+| Handwritten corrections in the deed text | — | — same |
+| Copy has 24 of 26 pages (seal says 26) | — | — handwritten page numbers are not read by OCR |
+| Stamp duty = 7% of consideration (stamp paper values) | — | — OCR reads the stamp value on 2 of 20 papers only |
+| "Survey No. … ad" wording, witness address same as the agent's | — | — judgement; the AI or the advocate |
+
+**Also changed:**
+- Accepting a finding now creates a **Draft bank query** from its drafted text, linked to the finding. It still needs the advocate's approval (ADR-0002).
+- The scrutiny page shows a summary: "To request from the bank" and "To check yourself".
+- Query codes use the current year and are never reused after a delete.
+- "Construction Agreement" is a new document type.
+
+**Evidence:**
+- `tests/test_phase1_title_checks.py`, 14 tests on fictional text in the same style as the real deed, including regressions for the false charge and the wrong document number.
+- Full suite: 218 passed, 2 skipped. Frontend `tsc` clean, ESLint at baseline, build OK.
+
+**Remaining gaps from this file:**
+- Endorsement-role check, handwritten corrections, page-count check and stamp-duty check need image-level reading (a vision model, once P1-09 allows it) or a person.
+- Value conflicts (the same parent deed with two different dates) are visible in Check Values but not flagged.
+
 ## Inputs needed from the advocate
 
 1. 5 anonymised past cases (documents, his queries, his LSR). Later 20–30.
@@ -305,3 +342,4 @@ Record the answer in an ADR.
 - 2026-11-13 — P1-08 merged. P1-14 (blurred-scan check with draft legible-copy query) and P1-15 (no client data in browser storage, R-26) done on the branch.
 - 2026-11-13 — P1-16: machine-read values with cross-check and a Check Values page; invention score in the eval. Branch pushed to GitHub for review. Cleared the anon key from `SUPABASE_SERVICE_ROLE_KEY` in the local `.env` (R-44).
 - 2026-11-13 — P1-17: values outlined on scanned pages from Tesseract word positions; fixed the page image for image uploads.
+- 2026-11-23 — P1-18: first real client file (processed locally, not committed) compared with a manual scrutiny; added title checks (cited documents, power of attorney, cash, flat/UDS, revenue records), honest document details, negation-aware charge rule, draft query on accept, fast OCR models (42 min → 61 s).

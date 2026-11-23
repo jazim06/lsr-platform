@@ -7,11 +7,8 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ### Added
 - OCR evaluation harness `backend/eval/` with 15 public TN sample documents (kept outside the repo), 5 answer keys, and a sample downloader. Baseline: RapidOCR reads 0% of Tamil terms; Tesseract `tam+eng` reads 65%. (P1-02)
 - `gemini` engine in the OCR evaluation (`--engines gemini`, `--gemini-model`, `--only`). Gemini 3.5 Flash reads 97% of Tamil terms but invents values in blurred fields (R-39). (P1-03)
-
-### Added
 - Tamil + English OCR (Tesseract, built into PyMuPDF) for scanned pages, and optional Gemini OCR (`OCR_CLOUD_ENGINE=gemini`, off by default) with Tesseract kept as the cross-check. Scans are read in the background (`Extracting Text`); the API reports `readMethod` per document and `ocrEngine` per page. `python -m app.tools.fetch_tessdata` installs the models. (P1-04)
-
-### Added
+- Title checks on every scrutiny, each with a drafted bank query: cited documents not furnished, sale through a power agent (what to verify), consideration paid in cash, flat (undivided share) documents, revenue records. Accepting a finding creates a Draft query. Scrutiny summary on the scrutiny page. Built from the first real file. (P1-18)
 - Values are outlined on scanned pages too, from Tesseract's word positions. (P1-17)
 - Check Values: dates, survey / document / patta numbers and extents are read from every page (English and Tamil), cross-checked between OCR engines, and confirmed or corrected by the advocate against the page image; the report page warns while values are unconfirmed. Invention score in the OCR evaluation. (P1-16, ADR-0004)
 - Blurred, faint or low-resolution scans are flagged ("Pages N hard to read") and a code check drafts a request for a legible copy. (P1-14)
@@ -24,6 +21,8 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - Client data (cases, documents, findings, queries, reports) is no longer stored in the browser; copies left by earlier versions are deleted on load. (P1-15, R-26)
 
 ### Fixed
+- A deed's "free from all encumbrance … charges" covenant is no longer flagged as a critical charge; a document's own number, date and SRO are no longer taken from cited deeds, and are left empty when unreadable. (P1-18)
+- Tesseract fast models: a 24-page scanned deed reads in about 1 minute instead of 7, with the same Tamil accuracy. Run `python -m app.tools.fetch_tessdata` again. (P1-18)
 - Valid AI findings about agricultural land on Tamil documents are no longer discarded. (P1-06, R-47)
 - The fallback title-flow rule no longer reports "0 years traced" or a "verified" deed when no date was read. (P1-06, R-48)
 - The templates page no longer presents an invented bank policy. (P1-06, R-49)
@@ -38,7 +37,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - The EC rule reads Tamil search periods ("<date> (முதல்) <date> வரை"), including OCR-garbled ones. (P1-05, R-37)
 
 ### Developer setup
-- **Before deploying:** apply `supabase/migrations/20261107_phase1_ocr_provenance.sql` `20261107_phase1_profile_place.sql`, `20261113_phase1_scan_quality.sql`, `20261113_phase1_extracted_values.sql` and `20261113_phase1_ocr_words.sql`; `pip install -r requirements.txt` adds `uharfbuzz`. Local SQLite: add the two `document_pages` columns or delete `backend/lsr_local.db`.
+- **Before deploying:** apply `supabase/migrations/20261107_phase1_ocr_provenance.sql`, `20261107_phase1_profile_place.sql`, `20261113_phase1_scan_quality.sql`, `20261113_phase1_extracted_values.sql` and `20261113_phase1_ocr_words.sql`; `pip install -r requirements.txt` adds `uharfbuzz`. Local SQLite: add the two `document_pages` columns or delete `backend/lsr_local.db`.
 - Run `python -m app.tools.fetch_tessdata` once (the Docker image does it at build). New settings: `TESSDATA_DIR`, `OCR_TESSERACT_LANGS`, `OCR_CLOUD_ENGINE`, `OCR_CLOUD_TIMEOUT_SECONDS`.
 - `.dockerignore` files keep secrets, local data and `node_modules` out of images. (R-41)
 - New backend settings: `GEMINI_FALLBACK_MODELS` (default `gemini-3.5-flash`), `GEMINI_TIMEOUT_SECONDS` (45), `GEMINI_TOTAL_BUDGET_SECONDS` (100), `GEMINI_RETRIES` (2).
