@@ -14,11 +14,13 @@ from pathlib import Path
 
 import httpx
 
-# tessdata_best release 4.1.0 (same files as main on 2026-11-07), pinned by checksum.
-RELEASE = "https://github.com/tesseract-ocr/tessdata_best/raw/4.1.0"
+# tessdata_fast release 4.1.0, pinned by checksum. Measured 2026-11-23: same Tamil accuracy as
+# tessdata_best on the public samples (73/102 Tamil terms; 22/28 vs 23/28 Latin), about 8x faster
+# (a 24-page scanned deed: ~7 min with best, under 1 min with fast).
+RELEASE = "https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0"
 MODELS = {
-    "tam.traineddata": "4b9ce85987f629dd31eaf87443a1646452a43cdf91fcf05e017382ad595dcb9e",
-    "eng.traineddata": "8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba",
+    "tam.traineddata": "d02fbec24be4b07e32e80d0ccfc3b6b67a3c5d61c9d0a7c8532677990912c6ec",
+    "eng.traineddata": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
 }
 
 

@@ -16,6 +16,7 @@ export const DOCUMENT_TYPES: Array<{ value: DocumentType; tamil: string; group: 
   { value: "Release Deed", tamil: "விடுதலைப் பத்திரம்", group: "title" },
   { value: "Will / Probate", tamil: "உயில்", group: "title" },
   { value: "Power of Attorney", tamil: "அதிகாரப் பத்திரம்", group: "title" },
+  { value: "Construction Agreement", tamil: "கட்டுமான ஒப்பந்தம்", group: "title" },
   { value: "Legal Heir Certificate", tamil: "வாரிசுச் சான்றிதழ்", group: "succession" },
   { value: "Death Certificate", tamil: "இறப்புச் சான்றிதழ்", group: "succession" },
   { value: "Encumbrance Certificate (EC)", tamil: "வில்லங்கச் சான்று", group: "encumbrance" },

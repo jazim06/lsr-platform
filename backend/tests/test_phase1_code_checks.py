@@ -42,13 +42,14 @@ def by_source(findings, source):
 def test_short_ec_is_flagged_even_when_the_ai_answers():
     findings = with_ai([SALE, SHORT_TAMIL_EC])
     assert [f["title"] for f in by_source(findings, "gemini")] == ["Parent deed not furnished"]
-    code = by_source(findings, "rule_engine")
+    code = [f for f in by_source(findings, "rule_engine") if f["title"].startswith("EC ")]
     assert len(code) == 1 and code[0]["title"].startswith("EC Covers Only"), [f["title"] for f in code]
     assert code[0]["source_doc_id"] == "d-ec"
 
 
 def test_missing_ec_is_flagged_even_when_the_ai_answers():
-    code = by_source(with_ai([SALE]), "rule_engine")
+    # The other code checks (e.g. revenue records, P1-18) also run; this test is about the EC.
+    code = [f for f in by_source(with_ai([SALE]), "rule_engine") if "Encumbrance" in f["title"]]
     assert [f["title"] for f in code] == ["Missing Mandatory Form 15 Encumbrance Certificate"]
     assert code[0]["source_doc_id"] is None, "a finding about the whole file is not pinned to a document (R-05)"
 

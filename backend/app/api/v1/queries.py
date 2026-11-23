@@ -75,6 +75,35 @@ def list_case_queries(
     return [serialize_query(q, db) for q in queries]
 
 
+def next_query_code(db: Session, case_id: str) -> str:
+    """REQ-<year>-NNN, one higher than any code the case has used, so a deleted query's code is never reused."""
+    import re as _re
+    year = datetime.now(timezone.utc).year
+    used = [int(m.group(1)) for (code,) in db.query(CaseQueryModel.query_code).filter(CaseQueryModel.case_id == case_id)
+            for m in [_re.search(r"-(\d+)$", code or "")] if m]
+    return f"REQ-{year}-{(max(used) if used else 0) + 1:03d}"
+
+
+def draft_query_from_finding(db: Session, case: CaseModel, finding) -> "CaseQueryModel | None":
+    """
+    When the advocate accepts a finding, its drafted bank query becomes a Draft query (P1-18).
+    It still needs the advocate's approval before it can go to the bank (ADR-0002).
+    """
+    text = (finding.suggested_query_text or "").strip()
+    if not text:
+        return None
+    existing = db.query(CaseQueryModel).filter(CaseQueryModel.linked_finding_id == finding.id).first()
+    if existing:
+        return existing
+    q = CaseQueryModel(id=f"qry-{uuid.uuid4().hex[:8]}", case_id=case.id, linked_finding_id=finding.id,
+                       query_code=next_query_code(db, case.id), title=finding.title[:255], draft_text=text,
+                       lawyer_approved_text=None, status="Draft")
+    db.add(q)
+    if case.status in ["Intake", "Document Processing", "Scrutiny Review"]:
+        case.status = "Queries Raised"
+    return q
+
+
 @router.post("/cases/{case_id}/queries", response_model=QueryResponse, status_code=status.HTTP_201_CREATED)
 def create_case_query(
     case_id: str,
@@ -84,8 +113,7 @@ def create_case_query(
 ):
     case = get_authorized_case(case_id, user.user_id, db)
 
-    query_count = db.query(CaseQueryModel).filter(CaseQueryModel.case_id == case.id).count()
-    code = f"REQ-2026-{query_count + 1:03d}"
+    code = next_query_code(db, case.id)
 
     new_q = CaseQueryModel(
         id=f"qry-{uuid.uuid4().hex[:8]}",

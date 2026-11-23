@@ -250,6 +250,9 @@ def update_finding(
                 if condition_text not in conditions:
                     conditions.append(condition_text)
                     report.pre_disbursement_conditions = conditions
+            # The finding's drafted bank query becomes a Draft query for the advocate to approve (P1-18).
+            from app.api.v1.queries import draft_query_from_finding
+            draft_query_from_finding(db, case, f)
 
     if payload.notes is not None:
         f.lawyer_notes = payload.notes.strip()

@@ -26,6 +26,8 @@ DOCUMENT_TYPES: List[Dict[str, object]] = [
      "keywords": ["will", "probate", "testament", "உயில்"]},
     {"value": "Power of Attorney", "tamil": "அதிகாரப் பத்திரம்", "group": "title",
      "keywords": ["power of attorney", "general power", "அதிகார"]},
+    {"value": "Construction Agreement", "tamil": "கட்டுமான ஒப்பந்தம்", "group": "title",
+     "keywords": ["construction agreement", "கட்டுமான ஒப்பந்த"]},
     {"value": "Legal Heir Certificate", "tamil": "வாரிசுச் சான்றிதழ்", "group": "succession",
      "keywords": ["legal heir", "legal-heir", "வாரிசு"]},
     {"value": "Death Certificate", "tamil": "இறப்புச் சான்றிதழ்", "group": "succession",
