@@ -18,6 +18,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - Tamil Nadu document types (22, with Tamil names) replace the Karnataka ones throughout: upload menu, checklist, intake ("Patta No.", Tamil Nadu banks), case page, LSR, AI prompt and rule keywords. One list in `backend/app/core/tn_documents.py`, mirrored in `frontend/src/lib/document-types.ts`. (P1-06, R-01)
 
 ### Security
+- Next.js 16.4.3 → 16.4.6: fixes 7 moderate advisories (cache disclosure and poisoning, SVG bypass in image optimisation, HttpOnly cookie exposure, cross-client response injection). `npm audit` is clean. (P1-19)
 - Client data (cases, documents, findings, queries, reports) is no longer stored in the browser; copies left by earlier versions are deleted on load. (P1-15, R-26)
 
 ### Fixed

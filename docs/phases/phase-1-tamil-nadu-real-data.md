@@ -322,6 +322,20 @@ The advocate shared one real client file: a Chennai sale deed of an undivided sh
 - Endorsement-role check, handwritten corrections, page-count check and stamp-duty check need image-level reading (a vision model, once P1-09 allows it) or a person.
 - Value conflicts (the same parent deed with two different dates) are visible in Check Values but not flagged.
 
+### [x] P1-19 Next.js security update
+
+`next build` warned that Next.js 16.4.3 has known vulnerabilities. `npm audit` listed 7 moderate Next.js advisories (cache disclosure and poisoning with `use cache`, SVG bypass in image optimisation, HttpOnly cookie exposure on Edge routes, cross-client response injection when self-hosted), all fixed in 16.4.5+, plus a minimatch denial-of-service advisory in the ESLint tooling (dev only).
+
+- `next` and `eslint-config-next` 16.4.3 → 16.4.6 (released 2026-11-09); `npm audit fix` moved `typescript-eslint` to 8.73.0 and its `minimatch` to 11.0.9.
+
+**Evidence:**
+- `npm audit`: 0 vulnerabilities (was 8 moderate).
+- `npx tsc --noEmit` clean; `npx eslint src` 6 errors / 1 warning (baseline); `npm run build` OK on Next.js 16.4.6, no security warning.
+
+### [ ] P1-20 AI on the first real file (after P1-09)
+
+Once P1-09 allows it, run the same real file through the AI (Gemini scrutiny and Gemini OCR) and compare with the P1-18 table. Then add image-level checks for what OCR cannot see: endorsement roles (photos and thumb impressions), handwritten corrections, page count against the registration seal, stamp-paper values against 7% of the consideration. Until then, AI behaviour is tested on public samples and fictional text only.
+
 ## Inputs needed from the advocate
 
 1. 5 anonymised past cases (documents, his queries, his LSR). Later 20–30.
@@ -343,3 +357,4 @@ The advocate shared one real client file: a Chennai sale deed of an undivided sh
 - 2026-11-13 — P1-16: machine-read values with cross-check and a Check Values page; invention score in the eval. Branch pushed to GitHub for review. Cleared the anon key from `SUPABASE_SERVICE_ROLE_KEY` in the local `.env` (R-44).
 - 2026-11-13 — P1-17: values outlined on scanned pages from Tesseract word positions; fixed the page image for image uploads.
 - 2026-11-23 — P1-18: first real client file (processed locally, not committed) compared with a manual scrutiny; added title checks (cited documents, power of attorney, cash, flat/UDS, revenue records), honest document details, negation-aware charge rule, draft query on accept, fast OCR models (42 min → 61 s).
+- 2026-11-23 — P1-19: Next.js 16.4.3 → 16.4.6 for 7 moderate advisories; `npm audit` clean. P1-20 planned (AI on the real file, after P1-09).
