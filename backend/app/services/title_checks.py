@@ -21,13 +21,17 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.core.tn_documents import DOCUMENT_TYPES
 
-_DOC_NO = re.compile(r"(?:Document|Doc\.?)\s*No\.?\s*[:.]?\s*(\d{1,6})\s*/\s*((?:19|20)\d{2})(?!\d)", re.IGNORECASE)
+# "Document No. 2950/1986"; Tamil deeds write "ஆவண எண் 2950/1986" (P1-22).
+_DOC_NO = re.compile(r"(?:(?:Document|Doc\.?)\s*No\.?|ஆவண\s*எண்\.?)\s*[:.]?\s*(\d{1,6})\s*/\s*((?:19|20)\d{2})(?!\d)",
+                     re.IGNORECASE)
 _BARE_NO = re.compile(r"(?<![\d/])(\d{2,6})\s*/\s*((?:19|20)\d{2})(?!\d)")
 _POWER = re.compile(r"power\s+agent|power\s+of\s+attorney|\bG\.\s?P\.\s?A\b|\bGPA\b|power\s+holder|"
                     r"அதிகார\s*(?:முகவர்|பத்திர)", re.IGNORECASE)
 _CASH = re.compile(r"\bin\s+cash\b|\bby\s+cash\b|ரொக்கம", re.IGNORECASE)
 _UDS = re.compile(r"undivided\s+share|\bU\.?\s?D\.?\s?S\b|பிரிக்கப்படாத\s*பங்கு", re.IGNORECASE)
 _SRO = re.compile(r"S\.?\s?R\.?\s?O\.?[,.]?\s*(?:of\s+)?([A-Z][A-Za-z]{3,})")
+# Tamil: "தாம்பரம் சார்பதிவாளர் அலுவலகத்தில்" (the office name comes first).
+_SRO_TA = re.compile(r"([\u0B80-\u0BFF]{3,})\s+சார்\s*-?\s*பதிவாளர்")
 
 # Nearest kind of document named before a cited number decides what it is.
 _KINDS = [
@@ -39,6 +43,17 @@ _KINDS = [
     ("Release Deed", re.compile(r"release\s+deed|relinquish", re.IGNORECASE)),
     ("Will", re.compile(r"\bwill\b|probate", re.IGNORECASE)),
     ("Mortgage Deed", re.compile(r"mortgage", re.IGNORECASE)),
+]
+# Tamil names the kind of deed after the number: "ஆவண எண் 2861/1996 ஆக பதிவு செய்யப்பட்ட கிரைய பத்திரம்".
+_KINDS_TA = [
+    ("Power of Attorney", re.compile(r"அதிகார")),
+    ("Sale Deed", re.compile(r"கிரைய|கிரய|விற்பனை")),
+    ("Settlement Deed", re.compile(r"செட்டில்மெண்ட்|செட்டில்மென்ட்")),
+    ("Partition Deed", re.compile(r"பாக\s*ப்?பிரிவினை")),
+    ("Gift Deed", re.compile(r"தான\s*ப்?பத்திர|தானப்பத்திர")),
+    ("Release Deed", re.compile(r"விடுதலை")),
+    ("Will", re.compile(r"உயில்")),
+    ("Mortgage Deed", re.compile(r"அடமான")),
 ]
 _TITLE_KINDS = {"Sale Deed", "Settlement Deed", "Partition Deed", "Gift Deed", "Release Deed", "Will"}
 _REVENUE_TYPES = {str(d["value"]) for d in DOCUMENT_TYPES if d["group"] == "revenue" and d["value"] != "Property Tax Receipt"}
@@ -87,7 +102,16 @@ def own_document_numbers(doc: Dict[str, Any]) -> set:
     return own
 
 
-def _kind_before(text: str, pos: int) -> str:
+def _kind_before(text: str, pos: int, end: Optional[int] = None) -> str:
+    if end is not None:
+        after = text[end:end + 90]
+        first: Tuple[int, str] = (len(after) + 1, "")
+        for kind, pattern in _KINDS_TA:
+            m = pattern.search(after)
+            if m and m.start() < first[0]:
+                first = (m.start(), kind)
+        if first[1]:
+            return first[1]
     window = text[max(0, pos - 220):pos]
     best: Tuple[int, str] = (-1, "document")
     for kind, pattern in _KINDS:
@@ -95,6 +119,15 @@ def _kind_before(text: str, pos: int) -> str:
             if m.start() > best[0]:
                 best = (m.start(), kind)
     return best[1]
+
+
+def _office_near(text: str, start: int, end: int, known: List[str]) -> Optional[str]:
+    """The SRO named just after the number (English deeds) or just before it (Tamil deeds)."""
+    office = _SRO.search(text[end:end + 120])
+    if office:
+        return _resolve_office(office.group(1), known)
+    tamil = list(_SRO_TA.finditer(text[max(0, start - 120):end + 60]))
+    return tamil[-1].group(1) if tamil else None
 
 
 def _office_names(docs: List[Dict[str, Any]]) -> List[str]:
@@ -127,10 +160,9 @@ def cited_documents(docs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             if num in furnished or num in cited:
                 continue
             context = _snippet(text, m.start(), m.end())
-            office = _SRO.search(text[m.end():m.end() + 120])
-            cited[num] = {"number": num, "kind": _kind_before(text, m.start()), "doc": doc, "page": page,
+            cited[num] = {"number": num, "kind": _kind_before(text, m.start(), m.end()), "doc": doc, "page": page,
                           "evidence": context,
-                          "office": _resolve_office(office.group(1) if office else None, known_offices)}
+                          "office": _office_near(text, m.start(), m.end(), known_offices)}
     return list(cited.values())
 
 

@@ -332,6 +332,98 @@ The advocate shared one real client file: a Chennai sale deed of an undivided sh
 - `npm audit`: 0 vulnerabilities (was 8 moderate).
 - `npx tsc --noEmit` clean; `npx eslint src` 6 errors / 1 warning (baseline); `npm run build` OK on Next.js 16.4.6, no security warning.
 
+### [x] P1-21 AI provider is a setting
+
+Which service answers the scrutiny prompt becomes configuration, so the choice between Gemini, Vertex AI and an open model is made by measurement (P1-22) and the advocate's decision (P1-09), not by rewriting code. [ADR-0005](../decisions/0005-ai-provider-is-a-setting-chosen-by-measurement.md).
+
+- `AI_PROVIDER` takes one of three values:
+  - `gemini`: Gemini API key, as today.
+  - `vertex`: the same Gemini models through Google Cloud Vertex AI. Region `VERTEX_LOCATION`, default Mumbai `asia-south1`; credentials from Application Default Credentials.
+  - `openai_compatible`: any OpenAI-style chat API (NVIDIA's API catalog, Ollama, vLLM, llama.cpp). Settings `OPENAI_COMPAT_*`.
+- One call policy for all three (`_run_with_policy`): retries on 503/429, the next model on timeout, 504 or 404, and a total time budget (P1-11).
+- Answers from open models are cleaned before parsing: a reasoning model's `<think>` block and markdown fences are removed. Structured output is `json_schema`, `json_object` or `none` (`OPENAI_COMPAT_JSON_MODE`).
+- Findings from a non-Gemini model are labelled `other_ai`, not `gemini` (P0-04). The UI shows them as "AI flag (draft)". The migration `20261129_phase1_ai_provider.sql` adds the value to the Postgres check constraint.
+- Fail closed:
+  - Production refuses to start with an unknown provider, invalid settings, or NVIDIA's free trial endpoint. Its terms forbid production use and confidential or personal data.
+  - A provider that is not set up yet only turns the AI off ("rule checks only").
+  - In production, an error body from the AI service is not logged, because it can echo document text.
+- `/health/details` reports `ai_provider` and `ai_problem`.
+
+**Evidence:**
+- `tests/test_phase1_ai_providers.py`, 18 tests:
+  - the OpenAI-compatible request and its labels;
+  - `<think>` blocks and fences;
+  - the JSON modes and the extra body;
+  - 429 retry, 401 stop, 404 fallback;
+  - unusable answers;
+  - no error body in production logs;
+  - Vertex client arguments;
+  - settings problems, the production blocker and the trial endpoint;
+  - health details.
+- The existing Gemini fallback tests (`test_phase1_gemini_fallback.py`) pass unchanged.
+
+### [~] P1-22 Scrutiny evaluation set v0 (fictional cases with answer keys)
+
+Fictional case files are written in the style of the first real file and of Tamil Nadu documents. Each has an answer key:
+- the findings a scrutinising advocate expects: `code` items the code checks must find, and `judgement` items only an AI or a person can find;
+- findings that must not appear (false flags).
+
+`python -m eval.scrutiny_eval` scores each engine. The engines are:
+- rules only;
+- Gemini and Vertex AI;
+- Nemotron and other open models on NVIDIA's API catalog (fictional text only, as its trial terms require);
+- any local OpenAI-compatible server.
+
+The [eval README](../../backend/eval/README.md#scrutiny-evaluation-p1-22) has the details.
+
+- Four cases, 10 code items, 6 judgement items, 1 negative control:
+  - `flat-poa-cash`
+  - `ec-mortgage-patta`
+  - `tamil-deed-survey`
+  - `clean-plot` (the negative control)
+- The runner reports, per engine:
+  - items found, and by whom (code or AI);
+  - false flags;
+  - warnings on the clean file;
+  - AI flags not in the key, to read by hand;
+  - AI quotes found word for word;
+  - AI flags dropped by the grounding check as invented.
+- The Tamil case found two gaps in the code checks, now fixed:
+  - Tamil citations ("ஆவண எண் 2861/1996 ஆக பதிவு செய்யப்பட்ட கிரைய பத்திரம்") were not read. They are now read with the deed kind named after the number and the Tamil SRO name.
+  - The Tamil covenant "எவ்வித அடமானமும் வில்லங்கமும் இல்லாதது" ("no mortgage or encumbrance") would have been flagged as a critical charge. Tamil negations are now recognised, but "விடுவிக்கப்படவில்லை" ("not released") still counts as a charge.
+
+**Results 2026-11-29** (fictional cases; Gemini through the existing key):
+
+| Engine | Model that answered | Code items | Judgement items | False flags | Warnings on the clean file | AI quotes word for word | Seconds (4 cases) |
+|---|---|---|---|---|---|---|---|
+| rules | — | 10/10 | 0/6 | 0 | 0 | — | 0.0 |
+| gemini | `gemini-3.5-flash` (every case) | 10/10 | 3/6 | 0 | 0 | 8/8 | 389 |
+
+- **Gemini found** the unreleased 2016 mortgage, the patta still in the settlor's name, and the patta's survey sub-division (212/5 against 212/4).
+- **Gemini missed:**
+  - stamp duty at 5% of the market value (7% in Tamil Nadu);
+  - a witness living at the power agent's address;
+  - the seal's "Total Page 6" against 5 pages in the copy.
+- **On the clean file** it raised nothing.
+- **Most of its other flags repeat the code checks.** The prompt does not ask for witness, stamp-duty or page-count checks; that is the next thing to change and measure.
+- **`gemini-3.8-flash` (the default `GEMINI_MODEL`) did not answer on any case.** It returned 504 DEADLINE_EXCEEDED and 503 "high demand", as on 2026-11-07. Every answer came from the fallback `gemini-3.5-flash`. With the production budget (45 s per attempt, 100 s in total), the failed first attempt can leave too little time for the fallback, and the advocate then gets rule checks only.
+  - **Changed on 2026-11-29:** `GEMINI_MODEL` now defaults to `gemini-3.5-flash`, with `gemini-3.8-flash` as the fallback.
+  - A check run after the switch got no answer. `gemini-3.5-flash` answered 503 (high demand) after 42 s. Then both models answered 429: the key is on the Gemini API free tier, which allows 20 requests per model per day, and the day's runs had used them. A free-tier key also lets Google use the content to improve its products (ADR-0005). Production needs a key with billing on.
+
+**Evidence:**
+- `tests/test_phase1_scrutiny_eval.py`, 10 tests:
+  - the cases are fictional and well-formed;
+  - Tamil Nadu terms only;
+  - a case not marked fictional is refused;
+  - the matcher;
+  - per case, the code checks find every `code` item with no false flag and nothing on the clean file;
+  - an AI engine is scored end to end with a fake server (quotes, dropped flags, report).
+- `tests/test_phase1_title_checks.py`, 3 new Tamil tests: a cited deed with its kind and SRO, the covenant not a charge, an unreleased mortgage still flagged.
+- Full suite: 249 passed, 1 skipped, 1 failed. The failure is `test_live_supabase_jwks_cache`: the Supabase project host does not resolve in DNS today (also without these changes). Frontend: `tsc` clean, ESLint at baseline, build OK.
+
+**Still to do:**
+- Nemotron (`nemotron`, `nemotron-think`, `nemotron-lightning`) and Gemma 12B on NVIDIA's API. Waiting for an `NVIDIA_API_KEY` in `backend/.env`. The model IDs were checked against NVIDIA's public model list on 2026-11-29.
+
 ### [ ] P1-20 AI on the first real file (after P1-09)
 
 Once P1-09 allows it, run the same real file through the AI (Gemini scrutiny and Gemini OCR) and compare with the P1-18 table. Then add image-level checks for what OCR cannot see: endorsement roles (photos and thumb impressions), handwritten corrections, page count against the registration seal, stamp-paper values against 7% of the consideration. Until then, AI behaviour is tested on public samples and fictional text only.
@@ -358,3 +450,4 @@ Once P1-09 allows it, run the same real file through the AI (Gemini scrutiny and
 - 2026-11-13 — P1-17: values outlined on scanned pages from Tesseract word positions; fixed the page image for image uploads.
 - 2026-11-23 — P1-18: first real client file (processed locally, not committed) compared with a manual scrutiny; added title checks (cited documents, power of attorney, cash, flat/UDS, revenue records), honest document details, negation-aware charge rule, draft query on accept, fast OCR models (42 min → 61 s).
 - 2026-11-23 — P1-19: Next.js 16.4.3 → 16.4.6 for 7 moderate advisories; `npm audit` clean. P1-20 planned (AI on the real file, after P1-09).
+- 2026-11-29 — P1-21: AI provider is a setting (Gemini API, Vertex AI, OpenAI-compatible), ADR-0005. P1-22: scrutiny evaluation v0 on 4 fictional cases. Rules 10/10 code items; Gemini 3/6 judgement items, 0 false flags. Fixed Tamil citations and Tamil covenants in the code checks. `gemini-3.8-flash` still unavailable (504/503).

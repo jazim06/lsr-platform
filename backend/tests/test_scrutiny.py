@@ -37,9 +37,9 @@ def test_custom_finding_and_decision():
 
 
 def test_gemini_model_configuration():
-    """Verify GEMINI_MODEL setting defaults to gemini-3.8-flash."""
+    """Verify GEMINI_MODEL setting defaults to gemini-3.5-flash."""
     assert hasattr(settings, "GEMINI_MODEL")
-    assert settings.GEMINI_MODEL == "gemini-3.8-flash"
+    assert settings.GEMINI_MODEL == "gemini-3.5-flash"
 
 
 def test_configured_model_passed_to_gemini_client():

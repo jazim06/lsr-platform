@@ -33,15 +33,31 @@ class Settings(BaseSettings):
     SUPABASE_JWT_AUDIENCE: str = "authenticated"
     DATABASE_URL: str = ""
 
-    # AI Configuration
+    # AI provider for scrutiny (P1-21): which service answers the scrutiny prompt.
+    #   gemini            - Gemini API with GEMINI_API_KEY
+    #   vertex            - the same Gemini models through Google Cloud Vertex AI (VERTEX_PROJECT, VERTEX_LOCATION;
+    #                       credentials from Application Default Credentials, e.g. GOOGLE_APPLICATION_CREDENTIALS)
+    #   openai_compatible - any OpenAI-style chat API: NVIDIA API catalog, Ollama, vLLM, llama.cpp (OPENAI_COMPAT_*)
+    # Client documents go to a provider only after the advocate's data-handling decision (P1-09).
     AI_PROVIDER: str = "gemini"
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-3.8-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash"  # 3.8-flash gave 504/503 on every call, 7 and 29 Nov 2026
     # Tried in order when the primary model is overloaded, retired or times out (P1-11).
-    GEMINI_FALLBACK_MODELS: str = "gemini-3.5-flash"
+    GEMINI_FALLBACK_MODELS: str = "gemini-3.8-flash"
+    # The call policy below applies to every provider, despite the GEMINI_ prefix.
     GEMINI_TIMEOUT_SECONDS: float = 45.0         # one attempt
     GEMINI_TOTAL_BUDGET_SECONDS: float = 100.0   # all attempts and models together; the request is synchronous (R-21)
     GEMINI_RETRIES: int = 2  # extra attempts per model on 503 / 429
+    VERTEX_PROJECT: str = ""
+    VERTEX_LOCATION: str = "asia-south1"  # Mumbai; check the model is offered in the region
+    OPENAI_COMPAT_BASE_URL: str = ""       # e.g. http://localhost:11434/v1 (Ollama)
+    OPENAI_COMPAT_API_KEY: str = ""
+    OPENAI_COMPAT_MODEL: str = ""
+    OPENAI_COMPAT_FALLBACK_MODELS: str = ""
+    # How the JSON answer is requested: json_schema (structured output), json_object, or none (prompt only).
+    OPENAI_COMPAT_JSON_MODE: str = "json_schema"
+    # JSON object merged into every request, e.g. {"chat_template_kwargs": {"enable_thinking": false}}.
+    OPENAI_COMPAT_EXTRA_BODY: str = ""
 
     # OCR for scanned pages (P1-04). Tesseract is built into PyMuPDF; it needs tam/eng
     # .traineddata files in TESSDATA_DIR (default backend/tessdata, see app/tools/fetch_tessdata.py).

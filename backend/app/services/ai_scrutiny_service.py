@@ -3,8 +3,9 @@ import re
 import time
 import logging
 from datetime import date, datetime, timedelta
-from typing import List, Dict, Any, Optional, Tuple
+from typing import Callable, List, Dict, Any, Optional, Tuple
 from app.core.config import settings
+from app.services import ai_providers
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +106,7 @@ _TRANSIENT_TRANSPORT_ERRORS = {"ConnectError", "ReadError", "RemoteProtocolError
 def gemini_model_chain(primary: Optional[str] = None) -> List[str]:
     """Primary model first, then GEMINI_FALLBACK_MODELS (comma-separated), without duplicates."""
     chain: List[str] = []
-    for name in [primary or settings.GEMINI_MODEL or "gemini-3.8-flash", *settings.GEMINI_FALLBACK_MODELS.split(",")]:
+    for name in [primary or settings.GEMINI_MODEL or "gemini-3.5-flash", *settings.GEMINI_FALLBACK_MODELS.split(",")]:
         name = name.strip()
         if name and name not in chain:
             chain.append(name)
@@ -267,31 +268,43 @@ class AiScrutinyService:
             f["detection_source"] = "rule_engine"
             f["ai_confidence"] = 1.0
 
-        # Check if real Gemini API key is configured
-        api_key = settings.GEMINI_API_KEY.strip() if settings.GEMINI_API_KEY else ""
-        chosen_model = model_name or settings.GEMINI_MODEL or "gemini-3.8-flash"
-        if api_key and "placeholder" not in api_key:
+        # The AI provider is a setting (P1-21): Gemini API, Vertex AI, or an OpenAI-compatible server.
+        provider = ai_providers.provider()
+        problem = ai_providers.config_problem()
+        if problem is None:
             try:
-                findings = AiScrutinyService._call_gemini_api(
-                    api_key=api_key,
-                    case_data=case_data,
-                    full_context=full_context,
-                    documents_with_pages=documents_with_pages,
-                    model_name=chosen_model,
-                )
+                if provider == "openai_compatible":
+                    chosen_model = model_name or settings.OPENAI_COMPAT_MODEL
+                    findings = AiScrutinyService._call_openai_compatible_api(
+                        case_data=case_data,
+                        full_context=full_context,
+                        documents_with_pages=documents_with_pages,
+                        model_name=chosen_model,
+                    )
+                else:
+                    chosen_model = model_name or settings.GEMINI_MODEL or "gemini-3.5-flash"
+                    findings = AiScrutinyService._call_gemini_api(
+                        api_key=(settings.GEMINI_API_KEY or "").strip(),
+                        case_data=case_data,
+                        full_context=full_context,
+                        documents_with_pages=documents_with_pages,
+                        model_name=chosen_model,
+                        vertex=provider == "vertex",
+                    )
                 if findings:
-                    logger.info(f"[AiScrutinyService] Generated {len(findings)} findings via Gemini ({findings[0].get('ai_model', chosen_model)}).")
+                    logger.info(f"[AiScrutinyService] Generated {len(findings)} findings via {provider} ({findings[0].get('ai_model', chosen_model)}).")
+                    source = ai_providers.detection_source()
                     for f in findings:
-                        f["detection_source"] = "gemini"
+                        f["detection_source"] = source
                     # Both are shown, labelled by source; an AI finding that overlaps a code check
                     # is not removed automatically, because it may raise a different issue.
                     return findings + code_findings
                 else:
-                    logger.info(f"[AiScrutinyService] Gemini ({chosen_model}) returned no findings. Falling back to rule engine.")
+                    logger.info(f"[AiScrutinyService] {provider} ({chosen_model}) returned no findings. Falling back to rule engine.")
             except Exception as e:
-                logger.warning(f"[AiScrutinyService] Gemini API call error ({chosen_model}): {e}. Executing rule engine.")
+                logger.warning(f"[AiScrutinyService] {provider} call error ({chosen_model}): {e}. Executing rule engine.")
         else:
-            logger.info("[AiScrutinyService] No active Gemini API key configured. Executing rule engine.")
+            logger.info(f"[AiScrutinyService] AI not run: {problem}. Executing rule engine.")
 
         # Deterministic rule checks. Labelled as such so they never pose as AI output (P0-04).
         findings = AiScrutinyService._execute_rule_engine(case_data, documents_with_pages)
@@ -302,27 +315,8 @@ class AiScrutinyService:
         return findings
 
     @staticmethod
-    def _call_gemini_api(
-        api_key: str,
-        case_data: Dict[str, Any],
-        full_context: str,
-        documents_with_pages: List[Dict[str, Any]],
-        model_name: Optional[str] = None,
-    ) -> Optional[List[Dict[str, Any]]]:
-        """
-        Calls Gemini with structured JSON output and grounding verification.
-        Tries the primary model, retrying transient errors, then each fallback model (P1-11).
-        Returns None when no model produced a usable answer; the caller then runs the rule
-        engine and labels its findings as such (P0-04).
-        """
-        try:
-            from google import genai
-            from google.genai import types
-        except Exception as err:
-            logger.warning(f"[AiScrutinyService] google-genai is not available: {err}")
-            return None
-
-        user_prompt = f"""
+    def _user_prompt(case_data: Dict[str, Any], full_context: str) -> str:
+        return f"""
 Schedule Property Details:
 - Borrower: {case_data.get('borrower_name')}
 - Property Type: {case_data.get('property_type')}
@@ -336,6 +330,29 @@ Please scrutinize the title for 30-year continuity, boundary variances, encumbra
 Respond in valid JSON format with a list of 'findings'.
 """
 
+    @staticmethod
+    def _call_gemini_api(
+        api_key: str,
+        case_data: Dict[str, Any],
+        full_context: str,
+        documents_with_pages: List[Dict[str, Any]],
+        model_name: Optional[str] = None,
+        vertex: bool = False,
+    ) -> Optional[List[Dict[str, Any]]]:
+        """
+        Calls Gemini, through the Gemini API (API key) or Vertex AI (project and region, P1-21),
+        with structured JSON output and grounding verification.
+        Returns None when no model produced a usable answer; the caller then runs the rule
+        engine and labels its findings as such (P0-04).
+        """
+        try:
+            from google import genai
+            from google.genai import types
+        except Exception as err:
+            logger.warning(f"[AiScrutinyService] google-genai is not available: {err}")
+            return None
+
+        user_prompt = AiScrutinyService._user_prompt(case_data, full_context)
         gen_config = types.GenerateContentConfig(
             system_instruction=SYSTEM_LEGAL_PROMPT,
             response_mime_type="application/json",
@@ -345,45 +362,87 @@ Respond in valid JSON format with a list of 'findings'.
         if hasattr(types, "ThinkingConfig"):
             gen_config.thinking_config = types.ThinkingConfig(thinking_budget=0)
 
-        client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=gemini_timeout_ms()))
+        http_options = types.HttpOptions(timeout=gemini_timeout_ms())
+        if vertex:
+            # Credentials come from Application Default Credentials (GOOGLE_APPLICATION_CREDENTIALS).
+            client = genai.Client(vertexai=True, project=settings.VERTEX_PROJECT.strip(),
+                                  location=(settings.VERTEX_LOCATION or "asia-south1").strip(), http_options=http_options)
+        else:
+            client = genai.Client(api_key=api_key, http_options=http_options)
 
+        def attempt(model: str, remaining: float) -> Optional[str]:
+            attempt_config = gen_config.model_copy(
+                update={"http_options": types.HttpOptions(timeout=gemini_timeout_ms(remaining))})
+            return client.models.generate_content(model=model, contents=user_prompt, config=attempt_config).text
+
+        label = "Gemini (Vertex AI)" if vertex else "Gemini"
+        return AiScrutinyService._run_with_policy(label, gemini_model_chain(model_name), attempt, documents_with_pages)
+
+    @staticmethod
+    def _call_openai_compatible_api(
+        case_data: Dict[str, Any],
+        full_context: str,
+        documents_with_pages: List[Dict[str, Any]],
+        model_name: Optional[str] = None,
+    ) -> Optional[List[Dict[str, Any]]]:
+        """Calls an OpenAI-compatible chat API (NVIDIA API catalog, Ollama, vLLM...), P1-21."""
+        user_prompt = AiScrutinyService._user_prompt(case_data, full_context)
+        schema = ai_providers.findings_json_schema(sorted(VALID_CATEGORIES))
+
+        def attempt(model: str, remaining: float) -> Optional[str]:
+            timeout = min(max(1.0, float(settings.GEMINI_TIMEOUT_SECONDS)), remaining)
+            return ai_providers.openai_compatible_generate(model, SYSTEM_LEGAL_PROMPT, user_prompt, timeout, schema)
+
+        return AiScrutinyService._run_with_policy(
+            "AI (OpenAI-compatible)", ai_providers.openai_model_chain(model_name), attempt, documents_with_pages)
+
+    @staticmethod
+    def _run_with_policy(
+        label: str,
+        models: List[str],
+        attempt: Callable[[str, float], Optional[str]],
+        documents_with_pages: List[Dict[str, Any]],
+    ) -> Optional[List[Dict[str, Any]]]:
+        """
+        The call policy for every provider (P1-11, P1-21): try the primary model, retrying transient
+        errors, then each fallback model, within one total time budget. ``attempt(model, seconds_left)``
+        returns the answer's JSON text or raises. Returns None when no model produced a usable answer.
+        """
         retries = max(0, int(settings.GEMINI_RETRIES))
         deadline = _clock() + max(1.0, float(settings.GEMINI_TOTAL_BUDGET_SECONDS))
-        for model in gemini_model_chain(model_name):
-            for attempt in range(retries + 1):
+        for model in models:
+            for attempt_no in range(retries + 1):
                 remaining = deadline - _clock()
                 if remaining < _MIN_ATTEMPT_SECONDS:
-                    logger.warning("[AiScrutinyService] Gemini time budget used up; running the rule engine instead.")
+                    logger.warning(f"[AiScrutinyService] {label} time budget used up; running the rule engine instead.")
                     return None
-                attempt_config = gen_config.model_copy(
-                    update={"http_options": types.HttpOptions(timeout=gemini_timeout_ms(remaining))})
                 try:
-                    response = client.models.generate_content(model=model, contents=user_prompt, config=attempt_config)
+                    text = attempt(model, remaining)
                 except Exception as err:
                     action = classify_gemini_error(err)
-                    if action == "retry" and attempt < retries:
-                        wait = _RETRY_BACKOFF_SECONDS[min(attempt, len(_RETRY_BACKOFF_SECONDS) - 1)]
+                    if action == "retry" and attempt_no < retries:
+                        wait = _RETRY_BACKOFF_SECONDS[min(attempt_no, len(_RETRY_BACKOFF_SECONDS) - 1)]
                         if deadline - _clock() - wait < _MIN_ATTEMPT_SECONDS:
-                            logger.warning(f"[AiScrutinyService] Gemini '{model}' transient error ({err}); no time left to retry.")
+                            logger.warning(f"[AiScrutinyService] {label} '{model}' transient error ({err}); no time left to retry.")
                             break
-                        logger.warning(f"[AiScrutinyService] Gemini '{model}' transient error ({err}); retry {attempt + 1}/{retries} in {wait}s.")
+                        logger.warning(f"[AiScrutinyService] {label} '{model}' transient error ({err}); retry {attempt_no + 1}/{retries} in {wait}s.")
                         _sleep(wait)
                         continue
                     if action == "stop":
-                        logger.warning(f"[AiScrutinyService] Gemini rejected the API key ({err}). Not trying other models.")
+                        logger.warning(f"[AiScrutinyService] {label} rejected the API key or credentials ({err}). Not trying other models.")
                         return None
-                    logger.warning(f"[AiScrutinyService] Gemini '{model}' unavailable ({err}); trying the next model.")
+                    logger.warning(f"[AiScrutinyService] {label} '{model}' unavailable ({err}); trying the next model.")
                     break
 
-                if not response.text:
-                    logger.warning(f"[AiScrutinyService] Gemini '{model}' returned an empty response; trying the next model.")
+                if not text:
+                    logger.warning(f"[AiScrutinyService] {label} '{model}' returned an empty response; trying the next model.")
                     break
                 try:
-                    results = AiScrutinyService._parse_gemini_findings(response.text, documents_with_pages)
+                    results = AiScrutinyService._parse_gemini_findings(text, documents_with_pages)
                 except (ValueError, TypeError, AttributeError) as err:
-                    logger.warning(f"[AiScrutinyService] Gemini '{model}' returned unusable JSON ({err}); trying the next model.")
+                    logger.warning(f"[AiScrutinyService] {label} '{model}' returned unusable JSON ({err}); trying the next model.")
                     break
-                logger.info(f"[AiScrutinyService] Gemini answered with model '{model}' (attempt {attempt + 1}).")
+                logger.info(f"[AiScrutinyService] {label} answered with model '{model}' (attempt {attempt_no + 1}).")
                 for r in results:
                     r["ai_model"] = model
                 return results
@@ -837,9 +896,13 @@ Respond in valid JSON format with a list of 'findings'.
         # A deed's covenants say the property is "free from all encumbrance ... or charges of any kind" and
         # "not subject to any subsisting mortgage": statements that there is NO charge. Those are skipped;
         # in the first real deed they were flagged as a critical charge (P1-18).
+        # Tamil covenants say the same: "எவ்வித அடமானமும் வில்லங்கமும் இல்லாதது", "வில்லங்கமில்லாத",
+        # "வில்லங்கமின்றி" ("free of any mortgage or encumbrance"). The verb "இல்லை" counts only as its own
+        # word, so "விடுவிக்கப்படவில்லை" ("has not been released") is not read as a negation (P1-22).
         negation = re.compile(r"free\s+(?:from|of)|not\s+subject|\bno\s+(?:subsisting|other|encumbrance|charge|mortgage)|"
                               r"\bnot\b.{0,40}\b(?:any|created)\b|\bwithout\b|\bnil\b|\bnone\b|have\s+not|has\s+not|"
-                              r"\bnor\b|discharg", re.IGNORECASE)
+                              r"\bnor\b|discharg|(?<![\u0B80-\u0BFF])இல்லை|(?:இ|ி)ல்லா(?:த|மல்)|(?:இ|ி)ன்றி|(?:வில்லங்க|அடமான)மற்ற",
+                              re.IGNORECASE)
         for p in primary_pages:
             p_text = p.get("raw_text", "")
             # Sentences, not lines: OCR breaks sentences across lines.

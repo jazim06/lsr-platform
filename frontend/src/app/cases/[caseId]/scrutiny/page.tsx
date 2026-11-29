@@ -115,6 +115,7 @@ function CaseScrutinyContent() {
   const sourceLabel = (f: ScrutinyFinding) => {
     switch (f.detectionSource) {
       case "gemini":
+      case "other_ai":
         return "AI flag (draft)";
       case "rule_engine":
         return "Rule check";
@@ -589,7 +590,7 @@ function CaseScrutinyContent() {
                         <div className="text-[10px] text-[#66758A] flex items-center justify-between pt-1 font-sans">
                           <span className="text-[#2457C5] font-semibold">{sourceLabel(finding)}</span>
                           {/* No confidence is shown: an AI model's self-reported score is not measured (ADR-0004). */}
-                          {finding.detectionSource === "gemini" && <span>Draft · check against the page</span>}
+                          {(finding.detectionSource === "gemini" || finding.detectionSource === "other_ai") && <span>Draft · check against the page</span>}
                         </div>
                       </div>
 

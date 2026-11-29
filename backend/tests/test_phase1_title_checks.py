@@ -163,3 +163,37 @@ def test_a_cited_power_of_attorney_number_is_not_the_deeds_own_number():
     assert meta["registration_number"] is None, "a wrong number is worse than none"
     assert meta["doc_date"] == "23rd Day of March 2014", "the execution date, not a recited parent deed's date"
     assert meta["sub_registrar_office"] == "Saidapet"
+
+
+# ---------------------------------------------------------------- Tamil deeds (P1-22)
+
+TAMIL_DEED = {
+    "id": "t1", "file_name": "kiraya_sasanam.pdf", "doc_type": "Sale Deed / Title Deed", "doc_date": None,
+    "pages": [
+        {"page_number": 1, "raw_text": "மேற்படி சொத்து எழுதிக் கொடுப்பவருக்கு 15.04.1996 ஆம் தேதி தாம்பரம் சார்பதிவாளர் "
+                                       "அலுவலகத்தில் ஆவண எண் 2861/1996 ஆக பதிவு செய்யப்பட்ட கிரைய பத்திரத்தின் மூலம் கிடைக்கப்பெற்றது."},
+        {"page_number": 2, "raw_text": "மேற்படி சொத்து எவ்வித அடமானமும் வில்லங்கமும் இல்லாதது என்று உறுதி கூறுகிறேன். "
+                                       "புல எண் 212/4 இல் மனை எண் 18."},
+    ],
+}
+
+
+def test_tamil_cited_deed_is_flagged_with_its_kind_and_office():
+    f = next(f for f in code_checks([TAMIL_DEED]) if "2861/1996" in f["title"])
+    assert f["title"] == "Cited Sale Deed Not Furnished: Doc. No. 2861/1996", "Tamil names the deed kind after the number"
+    assert f["severity"] == "critical"
+    assert "on the file of SRO தாம்பரம்" in f["suggested_query_text"]
+
+
+def test_tamil_no_mortgage_covenant_is_not_a_charge():
+    with patch.object(settings, "GEMINI_API_KEY", ""):
+        findings = AiScrutinyService.analyze_case_documents({"boundary_east": ""}, [TAMIL_DEED])
+    assert not any(f["category"] == "Encumbrance / Charge" and f["severity"] == "critical" for f in findings)
+
+
+def test_tamil_mortgage_not_released_is_still_flagged():
+    doc = dict(TAMIL_DEED, pages=[{"page_number": 1, "raw_text": "மேற்படி சொத்து கூட்டுறவு வங்கியில் அடமானம் "
+                                   "வைக்கப்பட்டுள்ளது, அது இன்னும் விடுவிக்கப்படவில்லை."}])
+    with patch.object(settings, "GEMINI_API_KEY", ""):
+        findings = AiScrutinyService.analyze_case_documents({"boundary_east": ""}, [doc])
+    assert any(f["title"] == "Encumbrance or Charge Reference in Deed Recital" for f in findings)

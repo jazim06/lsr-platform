@@ -35,6 +35,21 @@ async def lifespan(app: FastAPI):
         if settings.is_production:
             raise RuntimeError(key_problem)  # fail closed (ADR-0003)
 
+    from app.services import ai_providers
+    ai_blocker = ai_providers.production_blocker()
+    if ai_blocker:
+        logger.error(f"[{settings.APP_NAME}] AI: {ai_blocker}.")
+        raise RuntimeError(ai_blocker)  # fail closed (ADR-0003)
+    ai_problem = ai_providers.config_problem()
+    if ai_problem:
+        logger.warning(f"[{settings.APP_NAME}] AI: off ({ai_problem}); scrutiny runs the code checks only.")
+    else:
+        logger.info(f"[{settings.APP_NAME}] AI: {ai_providers.describe()}.")
+        trial = ai_providers.trial_service() if ai_providers.provider() == "openai_compatible" else None
+        if trial:
+            logger.warning(f"[{settings.APP_NAME}] AI: {trial} is for testing only. Use fictional or public "
+                           "test documents, never client files.")
+
     from app.services import ocr_service
     ocr = ocr_service.ocr_status()
     if ocr["tesseract"]:

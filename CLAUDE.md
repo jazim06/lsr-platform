@@ -9,7 +9,7 @@ AI-assisted legal scrutiny for a **Tamil Nadu** bank-empanelled advocate. A bank
 - Product context and domain terms: [docs/PRODUCT.md](docs/PRODUCT.md)
 - Phases and status: [docs/ROADMAP.md](docs/ROADMAP.md)
 - Current phase: [docs/phases/phase-1-tamil-nadu-real-data.md](docs/phases/phase-1-tamil-nadu-real-data.md) (Phase 0 merged; its P0-13 manual check is still open)
-- OCR evaluation: [backend/eval/README.md](backend/eval/README.md). Sample documents live outside the repo.
+- OCR and scrutiny evaluation: [backend/eval/README.md](backend/eval/README.md). OCR samples live outside the repo; scrutiny cases are fictional (`backend/eval/scrutiny_cases/`).
 
 ## Non-negotiable rules
 
@@ -43,6 +43,7 @@ python -m app.tools.fetch_tessdata                  # Tamil + English OCR models
 cp .env.example .env                                # then set SUPABASE_URL; leave DATABASE_URL empty for local SQLite
 uvicorn app.main:app --reload --port 8000           # check http://localhost:8000/health
 pytest -q                                           # local SQLite unless DATABASE_URL is set
+python -m eval.scrutiny_eval --engines rules,gemini  # scrutiny evaluation on the fictional cases (P1-22)
 ```
 
 Frontend (Node 20+):
@@ -61,10 +62,10 @@ npm run build
 | Path | What lives there |
 |---|---|
 | `backend/app/api/v1/` | REST endpoints: cases, documents, scrutiny, queries, reports, profile, auth |
-| `backend/app/services/` | `pdf_service` (text + OCR), `ai_scrutiny_service` (Gemini + rule engine), `report_service` (PDFs), `storage_service` |
+| `backend/app/services/` | `pdf_service` (text + OCR), `ai_scrutiny_service` (AI call policy + rule engine), `ai_providers` (Gemini / Vertex / OpenAI-compatible settings and calls), `title_checks`, `report_service` (PDFs), `storage_service` |
 | `backend/app/db/` | SQLAlchemy models and session |
 | `backend/tests/` | pytest suite |
-| `backend/eval/` | OCR evaluation harness and answer keys (samples live outside the repo) |
+| `backend/eval/` | OCR evaluation (samples outside the repo) and scrutiny evaluation (fictional cases with answer keys) |
 | `frontend/src/app/` | Next.js pages (App Router) |
 | `frontend/src/lib/api.ts` | every backend call |
 | `frontend/src/context/` | auth and case state |
@@ -82,6 +83,8 @@ npm run build
 - Never trust a PDF's Tamil text layer blindly: some fonts extract as junk (`text_layer_is_garbled` in `pdf_service`). Legacy ASCII Tamil fonts (Bamini etc.) are not detected yet.
 - PDFs (ReportLab): use the one bundled font (Hind Madurai covers Tamil and Latin; ReportLab mis-shapes words that mix fonts), keep `shaping=1` on every `ParagraphStyle`, and route all user text through `_p()`. `dlig` stays off, or Tamil prints in the pre-1978 letter forms.
 - google-genai `HttpOptions(timeout=...)` is in **milliseconds**. Use `gemini_timeout_ms()` in `ai_scrutiny_service`; `timeout=15.0` meant 15 ms and the AI never ran (R-38).
+- The AI provider is `AI_PROVIDER` (ADR-0005). The `GEMINI_TIMEOUT_SECONDS` / `GEMINI_TOTAL_BUDGET_SECONDS` / `GEMINI_RETRIES` policy applies to every provider. Findings from a non-Gemini model must be labelled `other_ai`. NVIDIA's free API (`integrate.api.nvidia.com`) is for fictional test data only, and production refuses it.
+- Change the scrutiny prompt, provider or model? Run `python -m eval.scrutiny_eval` before and after, and paste both reports into the phase file.
 - Vision-model OCR invents values where the image is blurred (R-39). Never treat a machine-read number, date, name or survey number as confirmed; see ADR-0004.
 - The environment variable is `APP_ENV` (`ENVIRONMENT` is accepted as an alias). `DEBUG` defaults to off and is forced off in production.
 - The backend connects to Postgres as a privileged role, so Supabase RLS does not protect data; isolation is enforced in API code (`get_authorized_case`). Keep every new endpoint behind that check.

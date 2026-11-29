@@ -115,8 +115,9 @@ export type FindingCategory =
   | "Stamp Duty & Registration"
   | "Other Observation";
 
-/** Which engine produced a finding (P0-04). Rule checks must never look like AI output. */
-export type DetectionSource = "gemini" | "rule_engine" | "advocate" | "legacy";
+/** Which engine produced a finding (P0-04). Rule checks must never look like AI output.
+ *  "other_ai": an AI model other than Gemini (AI_PROVIDER=openai_compatible, P1-21). */
+export type DetectionSource = "gemini" | "other_ai" | "rule_engine" | "advocate" | "legacy";
 
 export type LawyerDecision = "pending" | "accepted" | "dismissed" | "modified";
 

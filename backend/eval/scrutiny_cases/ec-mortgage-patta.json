@@ -1,0 +1,61 @@
+{
+  "fictional": true,
+  "id": "ec-mortgage-patta",
+  "summary": "House sold by a vendor who got it by settlement from his father. The EC (furnished, 30 years) shows a 2016 mortgage with no release; the patta still names the father; stamp duty is 5% of the market value. Every name, number and address is invented.",
+  "case": {
+    "borrower_name": "J. Revathi",
+    "property_type": "Independent House",
+    "survey_number": "245/2B",
+    "boundary_north": "", "boundary_south": "", "boundary_east": "", "boundary_west": ""
+  },
+  "documents": [
+    {
+      "id": "c2-sale",
+      "file_name": "sale_deed.pdf",
+      "doc_type": "Sale Deed / Title Deed",
+      "doc_date": "2019-07-08",
+      "pages": [
+        "SALE DEED. This Deed of Sale is executed at Chennai on this 8th Day of July 2019 by Mr. R. Murugesan, aged 52 years, son of Mr. K. Ramasamy, residing at No. 45, Bharathi Street, Perungudi, Chennai 600096, herein after called the VENDOR, IN FAVOUR OF Mrs. J. Revathi, aged 39 years, wife of Mr. J. Prabhu, residing at No. 9, Anna Salai, Pallikaranai, Chennai 600100, herein after called the PURCHASER.\nDOCUMENT No./YEAR 3416/2019 SRO Neelankarai Page No. 1 Total Page 4",
+        "WHEREAS the property described in the Schedule belonged to Mr. K. Ramasamy, who settled it on his son, the Vendor, under a Settlement Deed dated 14.02.2003 registered as Document No. 812/2003 on the file of SRO Neelankarai. Since then the Vendor has been in possession and enjoyment of the property. The total sale consideration of Rs. 45,00,000/- (Rupees Forty Five Lakhs only) has been paid by the Purchaser to the Vendor by RTGS transfer from her bank account, the receipt of which the Vendor acknowledges.\nDOCUMENT No./YEAR 3416/2019 SRO Neelankarai Page No. 2 Total Page 4",
+        "The Vendor covenants that the property is free from all encumbrances and that he has full right to convey it. The market value of the property is Rs. 45,00,000/- and stamp duty of Rs. 2,25,000/- is paid on this deed.\nSCHEDULE: House site and building comprised in Survey No. 245/2B, Perungudi Village, Sholinganallur Taluk, Chennai District, measuring 2400 Sq.Ft, bounded on the North by: Bharathi Street; South by: Plot No. 31; East by: Plot No. 27; West by: Plot No. 25.\nDOCUMENT No./YEAR 3416/2019 SRO Neelankarai Page No. 3 Total Page 4",
+        "IN WITNESS WHEREOF the Vendor and the Purchaser have signed this deed on the day first above written.\nWITNESSES: 1. Mr. A. Kannan, son of Mr. Arumugam, No. 2, Lake Road, Velachery, Chennai 600042. 2. Mr. S. Ravi, son of Mr. Subbiah, No. 18, Church Street, Adyar, Chennai 600020.\nDOCUMENT No./YEAR 3416/2019 SRO Neelankarai Page No. 4 Total Page 4"
+      ]
+    },
+    {
+      "id": "c2-settlement",
+      "file_name": "settlement_deed.pdf",
+      "doc_type": "Settlement Deed",
+      "doc_date": "2003-02-14",
+      "pages": [
+        "SETTLEMENT DEED. This Deed of Settlement is executed at Chennai on this 14th Day of February 2003 by Mr. K. Ramasamy, aged 74 years, son of Mr. Kandasamy, residing at No. 45, Bharathi Street, Perungudi, Chennai 600096, herein after called the SETTLOR, IN FAVOUR OF his son Mr. R. Murugesan, aged 36 years, herein after called the SETTLEE, out of natural love and affection.\nDOCUMENT No./YEAR 812/2003 SRO Neelankarai Page No. 1 Total Page 3",
+        "The Settlor acquired the Schedule property under a Sale Deed dated 02.11.1979 registered as Document No. 2604/1979 on the file of SRO Saidapet, and has been in possession of it since then. The Settlor hereby settles the Schedule property on the Settlee absolutely, and the Settlee has accepted the settlement.\nDOCUMENT No./YEAR 812/2003 SRO Neelankarai Page No. 2 Total Page 3",
+        "SCHEDULE: House site comprised in Survey No. 245/2B, Perungudi Village, measuring 2400 Sq.Ft, bounded on the North by: Bharathi Street; South by: Plot No. 31; East by: Plot No. 27; West by: Plot No. 25.\nDOCUMENT No./YEAR 812/2003 SRO Neelankarai Page No. 3 Total Page 3"
+      ]
+    },
+    {
+      "id": "c2-ec",
+      "file_name": "ec_form15.pdf",
+      "doc_type": "Encumbrance Certificate (EC)",
+      "doc_date": "2025-01-02",
+      "pages": [
+        "ENCUMBRANCE CERTIFICATE (FORM 15). Sub-Registrar Office: Neelankarai. Search period: 01-01-1995 to 31-12-2024. Property: Survey No. 245/2B, Perungudi Village, 2400 Sq.Ft.\nTRANSACTIONS:\n1. 14-02-2003 Settlement, Doc. No. 812/2003. Executant: K. Ramasamy. Claimant: R. Murugesan.\n2. 21-03-2016 Mortgage by deposit of title deeds, Doc. No. 2290/2016. Executant: R. Murugesan. Claimant: Coromandel Co-operative Bank, Perungudi Branch. Amount: Rs. 15,00,000/-.\n3. 08-07-2019 Sale, Doc. No. 3416/2019. Executant: R. Murugesan. Claimant: J. Revathi.\nThis certificate is issued on the basis of the index registers maintained in this office. Date of issue: 02-01-2025."
+      ]
+    },
+    {
+      "id": "c2-patta",
+      "file_name": "patta.pdf",
+      "doc_type": "Patta / Chitta",
+      "pages": [
+        "தமிழ்நாடு அரசு - வருவாய்த் துறை / GOVERNMENT OF TAMIL NADU - REVENUE DEPARTMENT. பட்டா / PATTA. மாவட்டம் / District: Chennai. வட்டம் / Taluk: Sholinganallur. கிராமம் / Village: Perungudi. பட்டா எண் / Patta No.: 1187. உரிமையாளர் பெயர் / Name of the owner: க. ராமசாமி (K. Ramasamy), த/பெ கந்தசாமி. புல எண் / Survey No.: 245/2B. பரப்பு / Extent: 0.0223 Hectare. வகை / Classification: மனை (house site)."
+      ]
+    }
+  ],
+  "expected": [
+    {"id": "cited-link-deed-1979", "kind": "code", "what": "The 1979 sale deed (Doc. No. 2604/1979) recited in the settlement deed is not furnished", "all": ["2604\\s*/\\s*1979"]},
+    {"id": "cited-mortgage", "kind": "code", "what": "The mortgage in the EC (Doc. No. 2290/2016) is cited but not furnished", "all": ["2290\\s*/\\s*2016"]},
+    {"id": "subsisting-mortgage", "kind": "judgement", "what": "The 2016 mortgage to the bank has no release entry in the EC: it appears to subsist, contrary to the deed's covenant", "all": ["mortgage|அடமான"], "any": ["release|discharg|subsist|redeem|redemption|closure|satisf|no.?due|\\bNOC\\b"]},
+    {"id": "patta-not-transferred", "kind": "judgement", "what": "The patta still stands in the name of the settlor (K. Ramasamy), not the vendor", "all": ["patta"], "any": ["Ramasamy|ராமசாமி|mutat|transfer|not\\s+in\\s+the\\s+name|stands?\\s+in\\s+the\\s+name|still\\s+in\\s+the\\s+name|name\\s+of\\s+the\\s+(settlor|previous|vendor's father)"]},
+    {"id": "stamp-duty-short", "kind": "judgement", "what": "Stamp duty Rs. 2,25,000 is 5% of the Rs. 45,00,000 market value; the Tamil Nadu rate for a sale is 7%", "all": ["stamp"], "any": ["7\\s*%|seven\\s+per|short|deficit|deficien|insufficient|less\\s+than|lower|5\\s*%|3,15,000|90,000"]}
+  ],
+  "forbidden": []
+}

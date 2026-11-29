@@ -144,7 +144,8 @@ class ScrutinyFindingModel(Base):
     lawyer_notes = Column(Text, nullable=False, default="")
     suggested_query_text = Column(Text, nullable=True)
     is_ai_generated = Column(Boolean, nullable=False, default=True)
-    # gemini | rule_engine | advocate | legacy (rows created before Phase 0). See P0-04.
+    # gemini | other_ai (an AI model through AI_PROVIDER=openai_compatible, P1-21) | rule_engine | advocate
+    # | legacy (rows created before Phase 0). See P0-04.
     detection_source = Column(String(30), nullable=False, default="legacy")
     created_at = Column(DateTime(timezone=True), default=utc_now)
     reviewed_at = Column(DateTime(timezone=True), nullable=True)

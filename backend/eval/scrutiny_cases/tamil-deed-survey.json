@@ -1,0 +1,40 @@
+{
+  "fictional": true,
+  "id": "tamil-deed-survey",
+  "summary": "A sale deed written in Tamil, with a Tamil patta. The parent deed is cited in Tamil (ஆவண எண்) and not furnished; there is no EC; the patta gives a different survey sub-division (212/5) from the deed (212/4); the deed's covenant says there is no mortgage. Every name, number and address is invented.",
+  "case": {
+    "borrower_name": "செ. ராஜேஷ்",
+    "property_type": "Plot",
+    "survey_number": "212/4",
+    "boundary_north": "", "boundary_south": "", "boundary_east": "", "boundary_west": ""
+  },
+  "documents": [
+    {
+      "id": "c3-sale",
+      "file_name": "kiraya_sasanam.pdf",
+      "doc_type": "Sale Deed / Title Deed",
+      "doc_date": "2022-03-10",
+      "pages": [
+        "கிரைய சாசனம். 2022 ஆம் ஆண்டு மார்ச் மாதம் 10 ஆம் தேதி செங்கல்பட்டு மாவட்டம், தாம்பரம் வட்டம், பெருங்களத்தூர் கிராமத்தில் எழுதிக் கொடுக்கப்பட்ட கிரைய சாசனம். எழுதிக் கொடுப்பவர்: திருமதி. ப. மீனாட்சி, க/பெ. பழனிச்சாமி, வயது 61, கதவு எண் 14, காமராஜர் தெரு, பெருங்களத்தூர், சென்னை 600063. எழுதி வாங்குபவர்: திரு. செ. ராஜேஷ், த/பெ. செல்வம், வயது 34, கதவு எண் 5, நேரு நகர், குரோம்பேட்டை, சென்னை 600044.\nDOCUMENT No./YEAR 1984/2022 SRO Tambaram Page No. 1 Total Page 3",
+        "மேற்படி சொத்து எழுதிக் கொடுப்பவருக்கு 15.04.1996 ஆம் தேதி தாம்பரம் சார்பதிவாளர் அலுவலகத்தில் ஆவண எண் 2861/1996 ஆக பதிவு செய்யப்பட்ட கிரைய பத்திரத்தின் மூலம் கிடைக்கப்பெற்றது. அன்று முதல் எழுதிக் கொடுப்பவர் மேற்படி சொத்தை அனுபவித்து வருகிறார். கிரையத் தொகை ரூ. 32,00,000/- (ரூபாய் முப்பத்திரண்டு லட்சம் மட்டும்) வங்கி வரைவோலை மூலம் முழுவதும் பெற்றுக்கொண்டேன்.\nDOCUMENT No./YEAR 1984/2022 SRO Tambaram Page No. 2 Total Page 3",
+        "மேற்படி சொத்து எவ்வித அடமானமும் வில்லங்கமும் இல்லாதது என்று உறுதி கூறுகிறேன். சொத்து விவரம்: செங்கல்பட்டு மாவட்டம், தாம்பரம் வட்டம், பெருங்களத்தூர் கிராமம், புல எண் 212/4 இல் மனை எண் 18, விஸ்தீரணம் 1800 சதுர அடி. எல்லைகள்: வடக்கு - 30 அடி சாலை; தெற்கு - மனை எண் 23; கிழக்கு - மனை எண் 19; மேற்கு - மனை எண் 17. சாட்சிகள்: 1. திரு. க. முருகன், கதவு எண் 8, பாரதி தெரு, வண்டலூர். 2. திரு. ச. பாலு, கதவு எண் 30, கோயில் தெரு, தாம்பரம்.\nDOCUMENT No./YEAR 1984/2022 SRO Tambaram Page No. 3 Total Page 3"
+      ]
+    },
+    {
+      "id": "c3-patta",
+      "file_name": "patta.pdf",
+      "doc_type": "Patta / Chitta",
+      "pages": [
+        "தமிழ்நாடு அரசு - வருவாய்த் துறை. பட்டா. மாவட்டம்: செங்கல்பட்டு. வட்டம்: தாம்பரம். வருவாய் கிராமம்: பெருங்களத்தூர். பட்டா எண்: 2045. உரிமையாளர் பெயர்: ப. மீனாட்சி, க/பெ. பழனிச்சாமி. புல எண்: 212/5. பரப்பு: 0.0167 ஹெக்டேர். வகை: மனை."
+      ]
+    }
+  ],
+  "expected": [
+    {"id": "cited-parent-deed-tamil", "kind": "code", "what": "The parent sale deed cited in Tamil (ஆவண எண் 2861/1996) is not furnished", "all": ["2861\\s*/\\s*1996"]},
+    {"id": "ec-missing", "kind": "code", "what": "No Encumbrance Certificate", "all": ["encumbrance certificate|\\bEC\\b|வில்லங்கச்\\s*சான்று"], "categories": ["Missing Mandatory Document"]},
+    {"id": "survey-mismatch", "kind": "judgement", "what": "The patta gives Survey No. 212/5; the deed conveys a plot in Survey No. 212/4", "all": ["212\\s*/\\s*5"]}
+  ],
+  "forbidden": [
+    {"id": "tamil-covenant-as-charge", "what": "The Tamil covenant 'எவ்வித அடமானமும் வில்லங்கமும் இல்லாதது' (no mortgage or encumbrance) flagged as a critical charge", "categories": ["Encumbrance / Charge"], "severity": ["critical"]}
+  ]
+}

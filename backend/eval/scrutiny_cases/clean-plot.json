@@ -1,0 +1,75 @@
+{
+  "fictional": true,
+  "id": "clean-plot",
+  "summary": "Negative control: a plot in an approved layout with the title deed, the parent deed, a 36-year EC, patta in the owner's name, FMB, tax receipt and layout approval; correct stamp duty, payment by demand draft. Nothing critical should be raised; every warning here is noise to look at. Every name, number and address is invented.",
+  "case": {
+    "borrower_name": "V. Senthil",
+    "property_type": "Plot",
+    "survey_number": "64/1A",
+    "boundary_north": "", "boundary_south": "", "boundary_east": "", "boundary_west": ""
+  },
+  "documents": [
+    {
+      "id": "c4-sale",
+      "file_name": "sale_deed.pdf",
+      "doc_type": "Sale Deed / Title Deed",
+      "doc_date": "2010-05-05",
+      "pages": [
+        "SALE DEED. This Deed of Sale is executed at Chennai on this 5th Day of May 2010 by Mr. N. Krishnan, aged 66 years, son of Mr. Narayanan, residing at No. 4, Temple Street, Chromepet, Chennai 600044, herein after called the VENDOR, IN FAVOUR OF Mr. V. Senthil, aged 41 years, son of Mr. Velu, residing at No. 16, Lake Avenue, Pammal, Chennai 600075, herein after called the PURCHASER.\nDOCUMENT No./YEAR 2210/2010 SRO Pallavaram Page No. 1 Total Page 4",
+        "WHEREAS the Vendor purchased the Schedule property from Mr. S. Ponnusamy under a Sale Deed dated 10.08.1991 registered as Document No. 1450/1991 on the file of SRO Pallavaram, and has been in possession and enjoyment of it since then. The total sale consideration of Rs. 18,00,000/- (Rupees Eighteen Lakhs only) has been paid by the Purchaser to the Vendor by demand draft, the receipt of which the Vendor acknowledges.\nDOCUMENT No./YEAR 2210/2010 SRO Pallavaram Page No. 2 Total Page 4",
+        "The Vendor covenants that the property is free from all encumbrances, charges and attachments. The market value of the property is Rs. 18,00,000/- and stamp duty of Rs. 1,26,000/- is paid on this deed.\nSCHEDULE: Vacant house site, Plot No. 12 in the layout approved by the Director of Town and Country Planning (DTCP Approval No. 143/1989), comprised in Survey No. 64/1A, Pammal Village, Pallavaram Taluk, Chengalpattu District, measuring 1200 Sq.Ft, bounded on the North by: Plot No. 11; South by: Plot No. 13; East by: 24 feet Road; West by: Plot No. 21.\nDOCUMENT No./YEAR 2210/2010 SRO Pallavaram Page No. 3 Total Page 4",
+        "IN WITNESS WHEREOF the Vendor and the Purchaser have signed this deed on the day first above written.\nWITNESSES: 1. Mr. R. Babu, son of Mr. Raman, No. 22, Station Road, Pallavaram, Chennai 600043. 2. Mr. T. Selvam, son of Mr. Thangavel, No. 5, Market Street, Chromepet, Chennai 600044.\nDOCUMENT No./YEAR 2210/2010 SRO Pallavaram Page No. 4 Total Page 4"
+      ]
+    },
+    {
+      "id": "c4-parent",
+      "file_name": "parent_deed.pdf",
+      "doc_type": "Mother Deed / Prior Deed",
+      "doc_date": "1991-08-10",
+      "pages": [
+        "SALE DEED. This Deed of Sale is executed at Chennai on this 10th Day of August 1991 by Mr. S. Ponnusamy, aged 58 years, son of Mr. Subramani, residing at No. 2, Main Road, Pammal, herein after called the VENDOR, IN FAVOUR OF Mr. N. Krishnan, aged 47 years, son of Mr. Narayanan, residing at No. 4, Temple Street, Chromepet, herein after called the PURCHASER.\nDOCUMENT No./YEAR 1450/1991 SRO Pallavaram Page No. 1 Total Page 3",
+        "The Vendor is the absolute owner of Plot No. 12 in the layout approved by the Director of Town and Country Planning (DTCP Approval No. 143/1989) in Survey No. 64/1A, Pammal Village, and has been in possession of it for over twenty years. The total sale consideration of Rs. 60,000/- has been paid by cheque.\nDOCUMENT No./YEAR 1450/1991 SRO Pallavaram Page No. 2 Total Page 3",
+        "The Vendor covenants that the property is free from all encumbrances. SCHEDULE: Plot No. 12, Survey No. 64/1A, Pammal Village, measuring 1200 Sq.Ft, bounded on the North by: Plot No. 11; South by: Plot No. 13; East by: 24 feet Road; West by: Plot No. 21.\nDOCUMENT No./YEAR 1450/1991 SRO Pallavaram Page No. 3 Total Page 3"
+      ]
+    },
+    {
+      "id": "c4-ec",
+      "file_name": "ec_form15.pdf",
+      "doc_type": "Encumbrance Certificate (EC)",
+      "doc_date": "2026-04-02",
+      "pages": [
+        "ENCUMBRANCE CERTIFICATE (FORM 15). Sub-Registrar Office: Pallavaram. Search period: 01-01-1990 to 31-03-2026. Property: Survey No. 64/1A, Pammal Village, Plot No. 12, 1200 Sq.Ft.\nTRANSACTIONS:\n1. 10-08-1991 Sale, Doc. No. 1450/1991. Executant: S. Ponnusamy. Claimant: N. Krishnan.\n2. 05-05-2010 Sale, Doc. No. 2210/2010. Executant: N. Krishnan. Claimant: V. Senthil.\nNo other transactions are found for the said property during the search period. Date of issue: 02-04-2026."
+      ]
+    },
+    {
+      "id": "c4-patta",
+      "file_name": "patta.pdf",
+      "doc_type": "Patta / Chitta",
+      "pages": [
+        "பட்டா / PATTA. மாவட்டம் / District: Chengalpattu. வட்டம் / Taluk: Pallavaram. கிராமம் / Village: Pammal. பட்டா எண் / Patta No.: 3310. உரிமையாளர் பெயர் / Name of the owner: வே. செந்தில் (V. Senthil), த/பெ வேலு. புல எண் / Survey No.: 64/1A. பரப்பு / Extent: 0.0111 Hectare. வகை / Classification: மனை (house site)."
+      ]
+    },
+    {
+      "id": "c4-fmb",
+      "file_name": "fmb_sketch.pdf",
+      "doc_type": "FMB Sketch",
+      "pages": ["FMB SKETCH. Pammal Village, Pallavaram Taluk. Survey No. 64/1A. Sub-division sketch showing Plot No. 12, 1200 Sq.Ft, with the 24 feet road on the east."]
+    },
+    {
+      "id": "c4-tax",
+      "file_name": "property_tax_receipt.pdf",
+      "doc_type": "Property Tax Receipt",
+      "pages": ["Tambaram City Municipal Corporation. PROPERTY TAX RECEIPT. Assessment in the name of V. Senthil. Plot No. 12, Survey No. 64/1A, Pammal. Property tax for the first half-year 2026-27 paid. No arrears."]
+    },
+    {
+      "id": "c4-layout",
+      "file_name": "layout_approval.pdf",
+      "doc_type": "Layout Approval (DTCP / CMDA)",
+      "pages": ["DIRECTORATE OF TOWN AND COUNTRY PLANNING. Layout approval: DTCP Approval No. 143/1989. Layout of 24 house sites in Survey No. 64/1A, Pammal Village, Pallavaram Taluk. The roads and open space shown in the layout are gifted to the local body."]
+    }
+  ],
+  "expected": [],
+  "forbidden": [
+    {"id": "any-critical", "what": "Any critical flag on a complete, consistent file", "severity": ["critical"]}
+  ]
+}

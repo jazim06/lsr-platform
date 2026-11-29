@@ -5,6 +5,8 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased] — Phase 1: Tamil Nadu and real data (in progress)
 
 ### Added
+- The AI provider is a setting: `AI_PROVIDER=gemini` (API key), `vertex` (Gemini on Vertex AI, default region Mumbai), or `openai_compatible` (NVIDIA's API catalog, Ollama, vLLM...), with one retry and fallback policy. Findings from a non-Gemini model are labelled `other_ai`. Production refuses an unknown provider and NVIDIA's free trial endpoint. (P1-21, ADR-0005)
+- Scrutiny evaluation: 4 fictional case files with answer keys and `python -m eval.scrutiny_eval`, which scores rules only, Gemini, Vertex AI, Nemotron and other open models on the same cases. (P1-22)
 - OCR evaluation harness `backend/eval/` with 15 public TN sample documents (kept outside the repo), 5 answer keys, and a sample downloader. Baseline: RapidOCR reads 0% of Tamil terms; Tesseract `tam+eng` reads 65%. (P1-02)
 - `gemini` engine in the OCR evaluation (`--engines gemini`, `--gemini-model`, `--only`). Gemini 3.5 Flash reads 97% of Tamil terms but invents values in blurred fields (R-39). (P1-03)
 - Tamil + English OCR (Tesseract, built into PyMuPDF) for scanned pages, and optional Gemini OCR (`OCR_CLOUD_ENGINE=gemini`, off by default) with Tesseract kept as the cross-check. Scans are read in the background (`Extracting Text`); the API reports `readMethod` per document and `ocrEngine` per page. `python -m app.tools.fetch_tessdata` installs the models. (P1-04)
@@ -15,6 +17,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - Tamil text in the LSR and bank-letter PDFs (Hind Madurai font, HarfBuzz shaping, modern letter forms); a PDF with Tamil is refused rather than printed unshaped. The chamber's place (profile setting) prints under the signature. (P1-08)
 
 ### Changed
+- Scrutiny uses `gemini-3.5-flash` by default, with `gemini-3.8-flash` as the fallback. `3.8-flash` answered 504/503 on every call on 7 and 29 Nov 2026, and the time it lost could leave the fallback too little budget. A deployment that sets `GEMINI_MODEL=gemini-3.8-flash` must change it. (P1-22)
 - Tamil Nadu document types (22, with Tamil names) replace the Karnataka ones throughout: upload menu, checklist, intake ("Patta No.", Tamil Nadu banks), case page, LSR, AI prompt and rule keywords. One list in `backend/app/core/tn_documents.py`, mirrored in `frontend/src/lib/document-types.ts`. (P1-06, R-01)
 
 ### Security
@@ -22,6 +25,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - Client data (cases, documents, findings, queries, reports) is no longer stored in the browser; copies left by earlier versions are deleted on load. (P1-15, R-26)
 
 ### Fixed
+- Tamil deeds: a document cited as "ஆவண எண் 2861/1996" is now checked like an English citation (deed kind and SRO read from the Tamil wording), and the Tamil covenant "எவ்வித அடமானமும் வில்லங்கமும் இல்லாதது" is no longer flagged as a critical charge. (P1-22)
 - A deed's "free from all encumbrance … charges" covenant is no longer flagged as a critical charge; a document's own number, date and SRO are no longer taken from cited deeds, and are left empty when unreadable. (P1-18)
 - Tesseract fast models: a 24-page scanned deed reads in about 1 minute instead of 7, with the same Tamil accuracy. Run `python -m app.tools.fetch_tessdata` again. (P1-18)
 - Valid AI findings about agricultural land on Tamil documents are no longer discarded. (P1-06, R-47)
@@ -38,10 +42,11 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - The EC rule reads Tamil search periods ("<date> (முதல்) <date> வரை"), including OCR-garbled ones. (P1-05, R-37)
 
 ### Developer setup
-- **Before deploying:** apply `supabase/migrations/20261107_phase1_ocr_provenance.sql`, `20261107_phase1_profile_place.sql`, `20261113_phase1_scan_quality.sql`, `20261113_phase1_extracted_values.sql` and `20261113_phase1_ocr_words.sql`; `pip install -r requirements.txt` adds `uharfbuzz`. Local SQLite: add the two `document_pages` columns or delete `backend/lsr_local.db`.
+- **Before deploying:** apply `supabase/migrations/20261107_phase1_ocr_provenance.sql`, `20261107_phase1_profile_place.sql`, `20261113_phase1_scan_quality.sql`, `20261113_phase1_extracted_values.sql`, `20261113_phase1_ocr_words.sql` and `20261129_phase1_ai_provider.sql`; `pip install -r requirements.txt` adds `uharfbuzz`. Local SQLite: add the two `document_pages` columns or delete `backend/lsr_local.db`.
 - Run `python -m app.tools.fetch_tessdata` once (the Docker image does it at build). New settings: `TESSDATA_DIR`, `OCR_TESSERACT_LANGS`, `OCR_CLOUD_ENGINE`, `OCR_CLOUD_TIMEOUT_SECONDS`.
 - `.dockerignore` files keep secrets, local data and `node_modules` out of images. (R-41)
-- New backend settings: `GEMINI_FALLBACK_MODELS` (default `gemini-3.5-flash`), `GEMINI_TIMEOUT_SECONDS` (45), `GEMINI_TOTAL_BUDGET_SECONDS` (100), `GEMINI_RETRIES` (2).
+- New AI provider settings (P1-21): `AI_PROVIDER`, `VERTEX_PROJECT`, `VERTEX_LOCATION`, `OPENAI_COMPAT_BASE_URL`, `OPENAI_COMPAT_API_KEY`, `OPENAI_COMPAT_MODEL`, `OPENAI_COMPAT_FALLBACK_MODELS`, `OPENAI_COMPAT_JSON_MODE`, `OPENAI_COMPAT_EXTRA_BODY`. The `GEMINI_TIMEOUT_SECONDS`, `GEMINI_TOTAL_BUDGET_SECONDS` and `GEMINI_RETRIES` policy applies to every provider. `NVIDIA_API_KEY` in `backend/.env` is read only by the scrutiny evaluation.
+- New backend settings: `GEMINI_FALLBACK_MODELS` (default `gemini-3.8-flash` since P1-22; was `gemini-3.5-flash`), `GEMINI_TIMEOUT_SECONDS` (45), `GEMINI_TOTAL_BUDGET_SECONDS` (100), `GEMINI_RETRIES` (2).
 - `pip install --prefer-binary` (Intel Macs otherwise compile PyMuPDF from source); `backend/.env.example` has safe local defaults.
 
 ## [Unreleased] — Phase 0: stop the bleeding (merged to `main` 2026-11-07, not yet deployed)

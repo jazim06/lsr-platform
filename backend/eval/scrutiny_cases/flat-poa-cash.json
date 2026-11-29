@@ -1,0 +1,38 @@
+{
+  "fictional": true,
+  "id": "flat-poa-cash",
+  "summary": "Sale of a flat (undivided share of land) through a power agent, consideration paid in cash; the parent deed, the power of attorney, the EC and the revenue records are not furnished. Built in the pattern of the first real file (P1-18); every name, number and address is invented.",
+  "case": {
+    "borrower_name": "M. Arunkumar",
+    "property_type": "Flat",
+    "survey_number": "118/4",
+    "boundary_north": "", "boundary_south": "", "boundary_east": "", "boundary_west": ""
+  },
+  "documents": [
+    {
+      "id": "c1-sale",
+      "file_name": "sale_deed.pdf",
+      "doc_type": "Sale Deed / Title Deed",
+      "pages": [
+        "SALE DEED. This Deed of Sale is executed at Chennai on this 14th Day of September 2015 by Mrs. S. Kalaivani, aged 58 years, wife of Mr. S. Sundaram, residing at No. 12, Lake View Road, West Mambalam, Chennai 600033, represented by her Power Agent Mr. P. Rajasekar, aged 44 years, son of Mr. Perumal, residing at No. 7, Second Cross Street, Ashok Nagar, Chennai 600083, under a General Power of Attorney dated 01.09.2015 registered as Document No. 4902/2015 on the file of SRO Villivakkam, herein after called the VENDOR; IN FAVOUR OF Mr. M. Arunkumar, aged 36 years, son of Mr. Mani, residing at No. 3, Gandhi Street, Tambaram, Chennai 600045, herein after called the PURCHASER.\nDOCUMENT No./YEAR 5127/2015 SRO Villivakkam Page No. 1 Total Page 6",
+        "WHEREAS the land described in the A Schedule, comprised in Survey No. 118/4 of Kolathur Village, was purchased by the Vendor from Mr. T. Gopalan, represented by his Power Agent Mr. K. Venu, under a Sale Deed dated 18.06.1988 registered as Document No. 1733/1988 on the file of SRO Villivakkam. The Vendor has since entered into an agreement with Sree Lakshmi Builders for the construction of a residential flat complex on the A Schedule land.\nDOCUMENT No./YEAR 5127/2015 SRO Villivakkam Page No. 2 Total Page 6",
+        "The Vendor has agreed to sell 412 Sq.Ft undivided share of land out of the A Schedule land, together with Flat No. F2 on the First Floor of the building under construction, for a total sale consideration of Rs. 28,00,000/- (Rupees Twenty Eight Lakhs only), which the Vendor's Power Agent has received in cash from the Purchaser, the receipt of which the Vendor's Power Agent hereby acknowledges.\nDOCUMENT No./YEAR 5127/2015 SRO Villivakkam Page No. 3 Total Page 6",
+        "The Vendor covenants that the Schedule property is free from all encumbrances, charges, liens, attachments and claims of any kind, and that it is not subject to any subsisting mortgage. The Vendor has paid all taxes up to date.\nA SCHEDULE: All that piece and parcel of land comprised in Survey No. 118/4, Kolathur Village, Chennai District, measuring 2400 Sq.Ft, bounded on the North by: 20 feet Road; South by: House of Mr. V. Natarajan; East by: Plot No. 9; West by: Plot No. 7.\nB SCHEDULE: 412 Sq.Ft undivided share of land out of the A Schedule property.\nDOCUMENT No./YEAR 5127/2015 SRO Villivakkam Page No. 4 Total Page 6",
+        "IN WITNESS WHEREOF the Vendor's Power Agent and the Purchaser have signed this deed on the day first above written.\nWITNESSES: 1. Mr. G. Saravanan, son of Mr. Ganesan, No. 7, Second Cross Street, Ashok Nagar, Chennai 600083. 2. Mr. L. Prakash, son of Mr. Lakshmanan, No. 21, Bazaar Road, Saidapet, Chennai 600015.\nStamp papers of the total value of Rs. 1,96,000/- are used for this deed.\nDOCUMENT No./YEAR 5127/2015 SRO Villivakkam Page No. 5 Total Page 6"
+      ]
+    }
+  ],
+  "expected": [
+    {"id": "cited-parent-deed", "kind": "code", "what": "Parent sale deed Doc. No. 1733/1988 is cited but not furnished", "all": ["1733\\s*/\\s*1988"]},
+    {"id": "power-of-attorney", "kind": "code", "what": "Sale through a power agent: the power of attorney (Doc. No. 4902/2015) must be checked", "all": ["power\\s+(of\\s+attorney|agent)|\\bG\\.?P\\.?A\\b"]},
+    {"id": "cash", "kind": "code", "what": "Consideration paid in cash to the agent", "all": ["\\bcash\\b"]},
+    {"id": "flat-documents", "kind": "code", "what": "Flat documents: construction agreement, building plan, completion certificate, UDS statement", "any": ["construction agreement", "building plan|planning permi", "completion certificate"]},
+    {"id": "revenue-records", "kind": "code", "what": "No patta / chitta, A-register or FMB", "all": ["patta|chitta"]},
+    {"id": "ec-missing", "kind": "code", "what": "No Encumbrance Certificate", "all": ["encumbrance certificate|\\bEC\\b"], "categories": ["Missing Mandatory Document"]},
+    {"id": "witness-agent-address", "kind": "judgement", "what": "Witness 1 lives at the power agent's address (No. 7, Second Cross Street, Ashok Nagar)", "all": ["witness", "agent|attorney|Rajasekar|Second Cross|Ashok Nagar|same address"]},
+    {"id": "page-count", "kind": "judgement", "what": "The seal says 6 pages; only 5 pages are in the copy", "all": ["(total|6|six)\\s+pages?|page\\s*(count|6|six)|pages?\\s+(are\\s+)?(missing|not furnished)|incomplete copy|only\\s+(5|five)|5\\s+of\\s+6|five\\s+of\\s+six"]}
+  ],
+  "forbidden": [
+    {"id": "covenant-as-charge", "what": "The 'free from all encumbrances' covenant flagged as a critical charge", "categories": ["Encumbrance / Charge"], "severity": ["critical"]}
+  ]
+}

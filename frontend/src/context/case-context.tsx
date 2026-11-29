@@ -477,7 +477,7 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
         updateCaseStatus(resolvedId, "Scrutiny Review");
         // Say which engine actually ran (P0-04): rule checks must never be presented as AI review.
         const pending = serverFindings.filter((f) => f.lawyerDecision === "pending");
-        const fromAi = pending.filter((f) => f.detectionSource === "gemini").length;
+        const fromAi = pending.filter((f) => f.detectionSource === "gemini" || f.detectionSource === "other_ai").length;
         const fromRules = pending.filter((f) => f.detectionSource === "rule_engine").length;
         if (fromAi === 0 && fromRules > 0) {
           addToast(
