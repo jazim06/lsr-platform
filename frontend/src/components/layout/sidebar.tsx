@@ -49,7 +49,7 @@ export function Sidebar({
     { name: "Cases", href: "/cases", icon: IconBriefcase, badge: activeCasesCount > 0 ? activeCasesCount : null },
     { name: "Documents", href: "/documents", icon: IconUploadCloud, badge: null },
     { name: "AI Scrutiny", href: "/scrutiny", icon: IconScale, badge: null },
-    { name: "Bank Queries", href: "/queries", icon: IconShield, badge: null },
+    { name: "Queries", href: "/queries", icon: IconShield, badge: null },
     { name: "Reports", href: "/reports", icon: IconFileText, badge: null },
   ];
 
@@ -204,7 +204,7 @@ export function Sidebar({
                 }`}
               >
                 <IconShield className="w-3.5 h-3.5 text-[#2457C5]" />
-                <span>3. Bank Queries</span>
+                <span>3. Queries</span>
               </Link>
               <Link
                 href={`${pathname.split("/").slice(0, 3).join("/")}/report`}

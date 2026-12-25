@@ -1,5 +1,6 @@
 "use client";
 
+import { partyLabel } from "@/lib/matters";
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
@@ -238,7 +239,7 @@ export default function DocumentLibraryPage() {
                                   {parentCase.borrowerName}
                                 </Link>
                                 <span className="text-[10px] text-[#66758A] font-mono block">
-                                  {parentCase.caseNumber} &bull; {parentCase.bankName}
+                                  {parentCase.caseNumber} &bull; {partyLabel(parentCase)}
                                 </span>
                               </div>
                             ) : (
@@ -307,7 +308,7 @@ export default function DocumentLibraryPage() {
                         <div className="text-xs text-[#66758A] bg-[#F7F9FC] p-2 rounded-xl">
                           <span className="font-semibold text-[#172B4D] block">{parentCase.borrowerName}</span>
                           <span className="text-[10px] font-mono">
-                            {parentCase.caseNumber} &bull; {parentCase.bankName}
+                            {parentCase.caseNumber} &bull; {partyLabel(parentCase)}
                           </span>
                         </div>
                       )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { partyLabel } from "@/lib/matters";
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
@@ -27,7 +28,7 @@ export default function ReportsListPage() {
         caseId: c.id,
         caseNumber: c.caseNumber,
         borrowerName: c.borrowerName,
-        bankName: c.bankName,
+        bankName: partyLabel(c),
         branch: c.branch,
         propertyType: c.propertyType,
         opinionOutcome: rep?.opinionOutcome || (isSigned ? "Clear and Marketable Title" : "Draft Title Opinion"),
@@ -155,7 +156,7 @@ export default function ReportsListPage() {
                     </div>
 
                     <p className="text-xs text-[#66758A]">
-                      Lending Bank: <span className="font-semibold text-[#172B4D]">{r.bankName}</span> ({r.branch})
+                      For: <span className="font-semibold text-[#172B4D]">{r.bankName}</span>{r.branch ? ` (${r.branch})` : ""}
                     </p>
 
                     <div className="flex items-center gap-2 pt-0.5">

@@ -398,6 +398,10 @@ The [eval README](../../backend/eval/README.md#scrutiny-evaluation-p1-22) has th
 |---|---|---|---|---|---|---|---|
 | rules | — | 10/10 | 0/6 | 0 | 0 | — | 0.0 |
 | gemini | `gemini-3.5-flash` (every case) | 10/10 | 3/6 | 0 | 0 | 8/8 | 389 |
+| nemotron (reasoning off) | `nvidia/nemotron-3.5-super-vl-120b-a12b` | 10/10 | 3/6 | 0 | 0 | 21/21 | 54 |
+| nemotron-think | `nvidia/nemotron-3.5-super-vl-120b-a12b` | 10/10 | 3/6 | 0 | 4 | 12/12 | 320 |
+| nemotron-lightning | `nvidia/nemotron-3.5-lightning-30b-a3b` | 10/10 | 3/6 | 0 | 3 | 14/16 | 68 |
+| gemma-12b | no answer (NVIDIA: HTTP 404, model not available to this account) | — | — | — | — | — | — |
 
 - **Gemini found** the unreleased 2016 mortgage, the patta still in the settlor's name, and the patta's survey sub-division (212/5 against 212/4).
 - **Gemini missed:**
@@ -421,8 +425,47 @@ The [eval README](../../backend/eval/README.md#scrutiny-evaluation-p1-22) has th
 - `tests/test_phase1_title_checks.py`, 3 new Tamil tests: a cited deed with its kind and SRO, the covenant not a charge, an unreleased mortgage still flagged.
 - Full suite: 249 passed, 1 skipped, 1 failed. The failure is `test_live_supabase_jwks_cache`: the Supabase project host does not resolve in DNS today (also without these changes). Frontend: `tsc` clean, ESLint at baseline, build OK.
 
+**Open models on NVIDIA's API, 2026-11-29** (same 4 fictional cases; NVIDIA's free trial):
+- All three Nemotron runs found the same 3 judgement items as Gemini, and missed the same 3 (stamp duty, the witness, the page count).
+- Nemotron with reasoning off matched Gemini on every column and was the fastest: about 14 s a case.
+- Reasoning on was 6 times slower and no better. On the clean file it asked for adangal, A-register and TSLR extracts and for root title before 1991 (4 warnings).
+- Lightning raised 3 warnings on the clean file, 2 of its quotes were not word for word, and it read the Tamil patta's house-site classification as a property-type mismatch.
+- **New problem (ADR-0001): Nemotron and Lightning write "all clear" findings** at severity `info`, with no query.
+  - Nemotron: "Title Continuity Established for 30 Years", "Patta Reflects Current Owner", "Property Tax Paid with No Arrears".
+  - Nemotron wrote "30-Year Title Continuity Established" on `ec-mortgage-patta`, where the 1979 parent deed is not furnished and a 2016 mortgage is unreleased.
+  - Lightning: "Encumbrance Certificate: Clean Title (Form 15)".
+  - Gemini wrote none. The eval's `title-called-clear` pattern did not catch these wordings, so the table above does not count them.
+
 **Still to do:**
-- Nemotron (`nemotron`, `nemotron-think`, `nemotron-lightning`) and Gemma 12B on NVIDIA's API. Waiting for an `NVIDIA_API_KEY` in `backend/.env`. The model IDs were checked against NVIDIA's public model list on 2026-11-29.
+- Count "all clear" findings in the eval, and tell the AI to report problems only; measure before and after.
+- Prompt v2: witness relationships, stamp duty against 7%, page count against the registration seal.
+- Gemma 12B: NVIDIA answered 404 for this account.
+
+### [x] P1-23 Matter type: bank, individual or corporate client
+
+- **Problem:** every case had to be a bank file. The advocate also takes work directly from individuals (a buyer checking a property before purchase, an owner wanting a title opinion) and from companies (developers, due diligence). For them, intake demanded a bank, branch and loan, and the queries, letter and report were addressed to a bank manager.
+- **Change, backend:**
+  - `cases.matter_type` (`bank`, `individual`, `corporate`; existing rows are `bank`) and `cases.client_role` (Prospective Purchaser, Owner / Vendor, Developer / Builder, Other). One list in `app/core/matters.py`, mirrored in `frontend/src/lib/matters.ts`. Migration `20261226_phase1_matter_type.sql`.
+  - Intake: a bank matter still needs the bank. A client matter needs the client's name and role, and stores no bank, branch or loan even if sent. Survey number is optional for client matters (it can be confirmed in Check Values). The matter type is fixed at intake.
+  - Report number `TVR/<year>/<id>` for client matters; bank matters keep `LSR/<bank>/<year>/<id>`.
+  - Report PDF for a client matter: "Title Verification Report (Legal Opinion)", client and role instead of bank and loan, "Conditions before / after the transaction". The same five outcomes, with client wording (`_CLIENT_OPINION_CONCLUSIONS`): for a prospective purchaser the opinion adds "may purchase" or "advise … not to purchase"; for other roles it stops at the title. **The advocate must approve this wording before the first real client report.**
+  - Letter PDF for a client matter: addressed to the client, "Verification of title documents", "Kindly furnish the above". File `Requirements_<case>.pdf`.
+  - AI: bank matters get the P1-22 prompt **byte for byte** (`system_prompt_for`), so the evaluation still describes them. Client matters get the same prompt with two lines changed (no bank, queries to the client) and "Client:" instead of "Borrower:".
+  - Code checks no longer say "Bank title scrutiny" or "Borrower to furnish"; their drafts read "Please furnish …" for any matter.
+- **Change, frontend:** "Case Type" (Bank / Financial Institution, Individual Client, Corporate Client) at the top of New Case. The code and database keep the name `matter_type`; a short client form for individual / corporate matters. Every case header and list shows the bank, or "Individual client" / "Corporate client". Queries, scrutiny and report pages say "the client" instead of "the bank" for client matters; "Sent to Bank" shows as "Sent to Client" (stored value unchanged). Sidebar "Bank Queries" → "Queries".
+- **Evidence:**
+  - `tests/test_phase1_matter_type.py`, 17 tests: old payloads are bank matters; bank still required for bank matters; client matters need a role and store no bank fields; report numbers; PATCH rules; client report and letter have no bank wording; bank report and letter unchanged; opinion wording per outcome and role; bank prompt unchanged, client prompt has no bank; code-check text neutral.
+  - Full suite 2026-12-26: 267 passed, 1 skipped. Frontend: `npx tsc --noEmit` clean; `npx eslint src` 6 errors / 1 warning (baseline). `npm run build` not run (the dev server was using `.next`).
+  - Scrutiny evaluation not re-run: the bank prompt is unchanged (tested), and the evaluation cases are all bank matters. The client prompt still needs a measured run (P1-24).
+  - Manual check still open: create one bank and one individual case in the browser, upload, run scrutiny, approve a query, download both PDFs.
+
+### [ ] P1-24 Checklists per matter, property and document type; "what was checked" (needs the advocate)
+
+The advocate's requirements differ per matter (bank or private client), property type (house site, flat, agricultural, inherited) and document type (sale deed, settlement, partition, EC, patta…). Extends P1-07.
+- Store checklists as data: for each matter × property type, the documents required and the period (e.g. EC years); for each document type, the points to check. The missing-document and EC rules read them instead of fixed values.
+- Show the advocate two lists per case: **problems found** (today's findings) and **checks run with no problem found**, e.g. "EC furnished for 01-01-1995 to 31-12-2024, no gaps", each naming the check, the documents it read, and what it could not read.
+- **Only code checks may produce the second list.** The AI must never state that something is in order: in P1-22, Nemotron wrote "30-Year Title Continuity Established" on a file with a missing parent deed and an unreleased mortgage (ADR-0001). No list item says "clear", "verified" or "marketable"; the opinion stays the advocate's.
+- Run the scrutiny evaluation with client-matter versions of the fictional cases.
 
 ### [ ] P1-20 AI on the first real file (after P1-09)
 
@@ -434,6 +477,7 @@ Once P1-09 allows it, run the same real file through the AI (Gemini scrutiny and
 2. Each bank's document checklist per property type, and its LSR format.
 3. What the bank empanelment terms say about sending documents to cloud services (P1-09).
 4. The formats he actually receives: TNREGINET EC PDFs (digital) or scans of printouts? Typed or handwritten deeds?
+5. For individual and corporate clients (P1-23, P1-24): what he issues (opinion, report or letter), his checklist for them, and approval of the client opinion wording in `report_service._CLIENT_OPINION_CONCLUSIONS`.
 
 ## Phase log
 
@@ -450,4 +494,6 @@ Once P1-09 allows it, run the same real file through the AI (Gemini scrutiny and
 - 2026-11-13 — P1-17: values outlined on scanned pages from Tesseract word positions; fixed the page image for image uploads.
 - 2026-11-23 — P1-18: first real client file (processed locally, not committed) compared with a manual scrutiny; added title checks (cited documents, power of attorney, cash, flat/UDS, revenue records), honest document details, negation-aware charge rule, draft query on accept, fast OCR models (42 min → 61 s).
 - 2026-11-23 — P1-19: Next.js 16.4.3 → 16.4.6 for 7 moderate advisories; `npm audit` clean. P1-20 planned (AI on the real file, after P1-09).
+- 2026-11-29 — P1-22: Nemotron on NVIDIA's API matches Gemini on the 4 fictional cases (3/6 judgement items, 0 false flags) at about 14 s a case, but writes "all clear" findings (ADR-0001); Gemma 12B unavailable (404).
 - 2026-11-29 — P1-21: AI provider is a setting (Gemini API, Vertex AI, OpenAI-compatible), ADR-0005. P1-22: scrutiny evaluation v0 on 4 fictional cases. Rules 10/10 code items; Gemini 3/6 judgement items, 0 false flags. Fixed Tamil citations and Tamil covenants in the code checks. `gemini-3.8-flash` still unavailable (504/503).
+- 2026-12-26 — P1-23: matter type (bank, individual, corporate client). Client matters need no bank or loan, get a title verification report (TVR) and a letter addressed to the client; the bank prompt is unchanged. 17 tests. P1-24 planned: checklists per matter, property and document type, and a code-only list of checks run with no problem found.

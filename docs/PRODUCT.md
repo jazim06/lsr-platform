@@ -10,6 +10,8 @@ Our first customer is a **bank-empanelled advocate in Tamil Nadu (Chennai)**. Ba
 
 The advocate is legally responsible for every LSR. The software assists; it never decides.
 
+The advocate also takes work directly from **individuals and companies** (for example a buyer who wants a property checked before purchase). The same checks apply; queries go to the client, and the output is a title verification report instead of an LSR (P1-23, ADR-0006).
+
 ```
 Bank ──file──▶ Advocate ──queries──▶ Bank ──asks──▶ Borrower
   ▲                                    │
@@ -42,6 +44,7 @@ Staff physically carry original documents between bank, SRO and chamber. Trip-ba
 | Clerk | Intake, uploads, tracking |
 | Field staff | Mobile app trips (Module B) |
 | Bank officer | External; receives query letters and reports (no login yet) |
+| Private client (individual or company) | External; a buyer, owner, seller or developer who instructs the advocate directly. Receives the requirements letter and the title verification report (no login yet). See ADR-0006 |
 
 Today the code isolates data per advocate only; chamber roles arrive in Phase 3.
 

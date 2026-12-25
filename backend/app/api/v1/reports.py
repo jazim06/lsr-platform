@@ -44,7 +44,10 @@ def serialize_report(r: LSRReportModel, case: CaseModel) -> ReportResponse:
         reportRefNumber=r.report_ref_number,
         reportDate=r.report_date,
         opinionOutcome=r.opinion_outcome,
-        opinionConclusion=opinion_conclusion(r.opinion_outcome, case.bank_name),
+        opinionConclusion=opinion_conclusion(
+            r.opinion_outcome, case.bank_name, case.matter_type,
+            client_name=" & ".join(n for n in (case.borrower_name, case.co_borrower_name) if n),
+            client_role=case.client_role),
         advocateName=advocate_name,
         barEnrollmentNumber=bar_enrollment,
         chamberName=chamber_name,
@@ -208,6 +211,8 @@ def export_case_report_pdf(
 
     prop = case.property
     case_dict = {
+        "matter_type": case.matter_type,
+        "client_role": case.client_role,
         "borrower_name": case.borrower_name,
         "co_borrower_name": case.co_borrower_name,
         "bank_name": case.bank_name,

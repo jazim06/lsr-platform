@@ -1,5 +1,6 @@
 "use client";
 
+import { partyLabel } from "@/lib/matters";
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
@@ -598,7 +599,7 @@ export default function DashboardPage() {
                           <td className="py-4 px-6 align-middle">
                             <div className="space-y-0.5 max-w-xs">
                               <div className="flex items-center gap-1.5 font-bold text-slate-800">
-                                <span>{c.bankName}</span>
+                                <span>{partyLabel(c)}</span>
                                 <span className="text-slate-300 font-normal">&bull;</span>
                                 <span className="text-slate-500 font-medium text-[11px]">{c.branch}</span>
                               </div>
@@ -706,7 +707,7 @@ export default function DashboardPage() {
                       <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50/80 p-2.5 rounded-xl border border-slate-100">
                         <div>
                           <span className="text-[10px] uppercase font-bold text-slate-400 block">Bank / Branch</span>
-                          <span className="font-semibold text-slate-800">{c.bankName}</span>
+                          <span className="font-semibold text-slate-800">{partyLabel(c)}</span>
                           <span className="text-[11px] text-slate-500 block truncate">{c.branch}</span>
                         </div>
                         <div>

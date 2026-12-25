@@ -1,5 +1,6 @@
 "use client";
 
+import { partyLabel } from "@/lib/matters";
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
@@ -204,7 +205,7 @@ export default function QueriesListPage() {
 
                       {parentCase && (
                         <p className="text-[11px] text-[#66758A]">
-                          Matter: <span className="font-medium text-[#172B4D]">{parentCase.borrowerName}</span> ({parentCase.bankName} - {parentCase.caseNumber})
+                          Matter: <span className="font-medium text-[#172B4D]">{parentCase.borrowerName}</span> ({partyLabel(parentCase)} - {parentCase.caseNumber})
                           {q.linkedFindingTitle && <span> &bull; Linked to flag: {q.linkedFindingTitle}</span>}
                         </p>
                       )}

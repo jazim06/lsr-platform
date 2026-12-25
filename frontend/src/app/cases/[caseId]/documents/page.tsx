@@ -1,5 +1,6 @@
 "use client";
 
+import { partyLabel } from "@/lib/matters";
 import React, { useState, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -268,7 +269,7 @@ function CaseDocumentsContent() {
                 <span className="text-[#E3E9F2]">|</span>
                 <span className="text-xs font-bold text-[#172B4D]">{currentCase.borrowerName}</span>
                 <span className="text-[#E3E9F2]">|</span>
-                <span className="text-xs text-[#66758A] font-medium">{currentCase.bankName}</span>
+                <span className="text-xs text-[#66758A] font-medium">{partyLabel(currentCase)}</span>
               </div>
               <h1 className="text-2xl font-extrabold tracking-tight text-[#16325C] mt-1">
                 Upload &amp; Organize Title Deeds
@@ -298,7 +299,7 @@ function CaseDocumentsContent() {
               </h3>
             </div>
             <span className="text-[11px] text-[#66758A]">
-              Typical documents · each bank&apos;s own list may differ
+              Typical documents · each bank&apos;s or client&apos;s own list may differ
             </span>
           </div>
 
@@ -306,7 +307,7 @@ function CaseDocumentsContent() {
             <div className="p-3 rounded-xl bg-[#F7F9FC] border border-[#E3E9F2] space-y-1">
               <span className="font-bold text-[#172B4D] block text-[11px]">1. Primary Title Deed</span>
               <p className="text-[10px] text-[#66758A] leading-relaxed">
-                Registered Absolute Sale Deed conveying title to present borrower.
+                Registered Absolute Sale Deed conveying title to the present owner.
               </p>
             </div>
 

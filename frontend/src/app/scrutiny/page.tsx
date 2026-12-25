@@ -1,5 +1,6 @@
 "use client";
 
+import { partyLabel } from "@/lib/matters";
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
@@ -180,7 +181,7 @@ export default function MainScrutinyPage() {
                       </span>
                     </div>
                     <p className="text-xs text-[#66758A]">
-                      <span className="font-semibold text-[#172B4D]">{c.bankName}</span> &bull; {c.branch} &bull; Sy. No. {c.surveyNumber}
+                      <span className="font-semibold text-[#172B4D]">{partyLabel(c)}</span>{c.branch ? <> &bull; {c.branch}</> : null} &bull; Sy. No. {c.surveyNumber || "Not entered"}
                     </p>
                     <p className="text-[11px] text-[#66758A]">
                       {c.documentCount} deeds ingested &bull; Status: <span className="font-medium text-[#172B4D]">{c.status}</span>

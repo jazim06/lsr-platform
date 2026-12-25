@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 from typing import Callable, List, Dict, Any, Optional, Tuple
 from app.core.config import settings
 from app.services import ai_providers
+from app.core.matters import is_bank
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +52,24 @@ RULES FOR CITATION & ACCURACY:
 from app.core.tn_documents import prompt_glossary  # noqa: E402
 
 SYSTEM_LEGAL_PROMPT = SYSTEM_LEGAL_PROMPT.replace("{glossary}", prompt_glossary())
+
+# P1-23: individual and corporate matters have no bank. The bank prompt above is used unchanged for
+# bank matters, so the P1-22 evaluation still describes them; only these two lines differ.
+_BANK_PURPOSE = "submitted for a Bank Legal Scrutiny Report (LSR)."
+_BANK_QUERY = "(formal requisition for the bank manager)"
+CLIENT_LEGAL_PROMPT = SYSTEM_LEGAL_PROMPT.replace(
+    _BANK_PURPOSE,
+    "submitted for a title verification for a private client (an individual or a company) who proposes to buy, "
+    "sell or hold the property. There is no bank or loan in this matter.",
+).replace(
+    _BANK_QUERY,
+    "(formal request to the client for the document or clarification)",
+)
+assert _BANK_PURPOSE in SYSTEM_LEGAL_PROMPT and _BANK_QUERY in SYSTEM_LEGAL_PROMPT
+
+
+def system_prompt_for(matter_type: Optional[str]) -> str:
+    return SYSTEM_LEGAL_PROMPT if is_bank(matter_type) else CLIENT_LEGAL_PROMPT
 
 VALID_CATEGORIES = {
     "Chain of Title Break",
@@ -318,7 +337,7 @@ class AiScrutinyService:
     def _user_prompt(case_data: Dict[str, Any], full_context: str) -> str:
         return f"""
 Schedule Property Details:
-- Borrower: {case_data.get('borrower_name')}
+- {'Borrower' if is_bank(case_data.get('matter_type')) else 'Client'}: {case_data.get('borrower_name')}
 - Property Type: {case_data.get('property_type')}
 - Survey Number: {case_data.get('survey_number')}
 - Schedule Boundaries: North: {case_data.get('boundary_north')}, South: {case_data.get('boundary_south')}, East: {case_data.get('boundary_east')}, West: {case_data.get('boundary_west')}
@@ -354,7 +373,7 @@ Respond in valid JSON format with a list of 'findings'.
 
         user_prompt = AiScrutinyService._user_prompt(case_data, full_context)
         gen_config = types.GenerateContentConfig(
-            system_instruction=SYSTEM_LEGAL_PROMPT,
+            system_instruction=system_prompt_for(case_data.get("matter_type")),
             response_mime_type="application/json",
             response_schema=gemini_findings_schema(),
             temperature=0.1,
@@ -391,7 +410,8 @@ Respond in valid JSON format with a list of 'findings'.
 
         def attempt(model: str, remaining: float) -> Optional[str]:
             timeout = min(max(1.0, float(settings.GEMINI_TIMEOUT_SECONDS)), remaining)
-            return ai_providers.openai_compatible_generate(model, SYSTEM_LEGAL_PROMPT, user_prompt, timeout, schema)
+            return ai_providers.openai_compatible_generate(
+                model, system_prompt_for(case_data.get("matter_type")), user_prompt, timeout, schema)
 
         return AiScrutinyService._run_with_policy(
             "AI (OpenAI-compatible)", ai_providers.openai_model_chain(model_name), attempt, documents_with_pages)
@@ -624,7 +644,7 @@ Respond in valid JSON format with a list of 'findings'.
                 "page_number": 1,
                 "evidence_snippet": "Document checklist count is 0.",
                 "ai_confidence": 1.0,
-                "suggested_query_text": "Borrower must submit primary title deed, mother deeds, and 30-year EC.",
+                "suggested_query_text": "Please furnish the primary title deed, the mother (parent) deeds and a 30-year EC.",
                 "lawyer_decision": "pending",
                 "lawyer_notes": "",
                 "is_ai_generated": True,
@@ -654,7 +674,7 @@ Respond in valid JSON format with a list of 'findings'.
                 "title": "Missing Mandatory Form 15 Encumbrance Certificate",
                 "category": "Missing Mandatory Document",
                 "severity": "critical",
-                "description": f"No Encumbrance Certificate is among the uploaded documents. Bank title scrutiny normally requires an EC from the jurisdictional Sub-Registrar Office covering {REQUIRED_EC_YEARS} years, to check for registered charges or mortgages.",
+                "description": f"No Encumbrance Certificate is among the uploaded documents. Title scrutiny normally requires an EC from the jurisdictional Sub-Registrar Office covering {REQUIRED_EC_YEARS} years, to check for registered charges or mortgages.",
                 # About the file as a whole, so not pinned to an unrelated document (R-05).
                 "source_doc_id": None,
                 "source_doc_name": "Not linked to a document",
@@ -693,7 +713,7 @@ Respond in valid JSON format with a list of 'findings'.
                 "severity": "warning",
                 "description": (f"{label.capitalize()} {pages} of this scan {'is' if len(bad) == 1 else 'are'} blurred, faint or low resolution, so the "
                                 "machine reading may be wrong or incomplete. Check the original; if it is also unclear, "
-                                "ask the bank for a legible copy."),
+                                "ask for a legible copy."),
                 "source_doc_id": d["id"],
                 "source_doc_name": d["file_name"],
                 "page_number": bad[0],
@@ -752,7 +772,7 @@ Respond in valid JSON format with a list of 'findings'.
                 "title": "Title Flow Period Not Detected — Check Prior Link Deeds",
                 "category": "Missing Mandatory Document",
                 "severity": "warning",
-                "description": "No deed date could be read from the uploaded documents, so the period covered by the title flow is unknown. Bank title scrutiny normally requires a 30-year flow of title; check the prior link deeds against the documents.",
+                "description": "No deed date could be read from the uploaded documents, so the period covered by the title flow is unknown. Title scrutiny normally requires a 30-year flow of title; check the prior link deeds against the documents.",
                 "source_doc_id": None,
                 "source_doc_name": "Not linked to a document",
                 "page_number": 1,
@@ -790,13 +810,13 @@ Respond in valid JSON format with a list of 'findings'.
                 "title": f"Prior Link Deeds Needed — Earliest Dated Document {earliest_year} ({span_years} Years)",
                 "category": "Missing Mandatory Document",
                 "severity": "warning",
-                "description": f"The earliest date read from the uploaded documents is {earliest_year}, {span_years} years ago. Bank title scrutiny normally requires an unbroken 30-year flow of title. Certified copies of antecedent link deeds establishing flow of title from {min(needed_from, needed_to)} to {max(needed_from, needed_to)} should be produced.",
+                "description": f"The earliest date read from the uploaded documents is {earliest_year}, {span_years} years ago. Title scrutiny normally requires an unbroken 30-year flow of title. Certified copies of antecedent link deeds establishing flow of title from {min(needed_from, needed_to)} to {max(needed_from, needed_to)} should be produced.",
                 "source_doc_id": primary_doc["id"],
                 "source_doc_name": primary_doc["file_name"],
                 "page_number": 1,
                 "evidence_snippet": evidence_str,
                 "ai_confidence": 0.96,
-                "suggested_query_text": f"Vendor / Borrower to furnish certified copies of prior link deeds covering the period from {min(needed_from, needed_to)} to {max(needed_from, needed_to)}.",
+                "suggested_query_text": f"Please furnish certified copies of prior link deeds covering the period from {min(needed_from, needed_to)} to {max(needed_from, needed_to)}.",
                 "lawyer_decision": "pending",
                 "lawyer_notes": "",
                 "is_ai_generated": True,
@@ -852,7 +872,7 @@ Respond in valid JSON format with a list of 'findings'.
                         "page_number": boundary_page,
                         "evidence_snippet": boundary_match,
                         "ai_confidence": 0.92,
-                        "suggested_query_text": "Borrower to furnish Approved Layout Sanction Plan or Site Map establishing boundary demarcation.",
+                        "suggested_query_text": "Please furnish the approved layout sanction plan or site map establishing boundary demarcation.",
                         "lawyer_decision": "pending",
                         "lawyer_notes": "",
                         "is_ai_generated": True,
@@ -884,7 +904,7 @@ Respond in valid JSON format with a list of 'findings'.
                 "page_number": 1,
                 "evidence_snippet": f"East boundary specified in case schedule: '{east_boundary}'.",
                 "ai_confidence": 0.90,
-                "suggested_query_text": "Borrower to furnish Approved Layout Sanction Plan from Planning Authority establishing boundary demarcation.",
+                "suggested_query_text": "Please furnish the approved layout sanction plan from the planning authority establishing boundary demarcation.",
                 "lawyer_decision": "pending",
                 "lawyer_notes": "",
                 "is_ai_generated": True,
@@ -927,7 +947,7 @@ Respond in valid JSON format with a list of 'findings'.
                         "page_number": p["page_number"],
                         "evidence_snippet": clean_snip[:180],
                         "ai_confidence": 0.94,
-                        "suggested_query_text": "Borrower / Vendor to furnish registered deed of discharge or Bank NOC establishing satisfaction of charge.",
+                        "suggested_query_text": "Please furnish the registered deed of discharge, or the mortgagee bank's NOC, establishing satisfaction of the charge.",
                         "lawyer_decision": "pending",
                         "lawyer_notes": "",
                         "is_ai_generated": True,

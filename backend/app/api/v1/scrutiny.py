@@ -56,6 +56,7 @@ def run_ai_scrutiny(
 
     prop = case.property
     case_dict = {
+        "matter_type": case.matter_type,
         "borrower_name": case.borrower_name,
         "co_borrower_name": case.co_borrower_name,
         "property_type": prop.property_type if prop else "Residential Plot",

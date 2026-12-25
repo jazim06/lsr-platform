@@ -52,6 +52,10 @@ class CaseModel(Base):
     branch = Column(String(255), nullable=False)
     loan_amount = Column(String(100), nullable=False)
     loan_type = Column(String(255), nullable=False, default="Housing Loan / Mortgage Scrutiny")
+    # P1-23: bank, individual or corporate (app/core/matters.py). Non-bank matters keep the bank,
+    # branch and loan columns empty, and use borrower_name for the client's name.
+    matter_type = Column(String(20), nullable=False, default="bank", server_default="bank")
+    client_role = Column(String(50), nullable=True)
     status = Column(String(50), nullable=False, default="Intake", index=True)
     created_at = Column(DateTime(timezone=True), default=utc_now, index=True)
     updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)

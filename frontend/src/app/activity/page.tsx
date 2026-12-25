@@ -1,5 +1,6 @@
 "use client";
 
+import { partyLabel } from "@/lib/matters";
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
@@ -46,7 +47,7 @@ export default function ActivityAuditPage() {
         id: `act-case-${c.id}`,
         type: "case_created",
         title: "Matter Dossier Initialized",
-        description: `Registered new mortgage scrutiny file for ${c.borrowerName} (${c.bankName} - ${c.branch}). Sy. No. ${c.surveyNumber}.`,
+        description: `Registered new scrutiny file for ${c.borrowerName} (${partyLabel(c)}${c.branch ? ` - ${c.branch}` : ""}). Sy. No. ${c.surveyNumber || "not entered"}.`,
         timestamp: c.createdAt || new Date().toISOString(),
         actor: c.assignedLawyer || actorName,
         caseId: c.id,
@@ -59,7 +60,7 @@ export default function ActivityAuditPage() {
           id: `act-sign-${c.id}`,
           type: "report_signed",
           title: "Legal Scrutiny Report Certified",
-          description: `Formal advocate title opinion certified and signed for loan sanctioning by ${c.bankName}.`,
+          description: `Title opinion approved for issue by the advocate (${partyLabel(c)}).`,
           timestamp: c.updatedAt || new Date().toISOString(),
           actor: c.assignedLawyer || actorName,
           caseId: c.id,

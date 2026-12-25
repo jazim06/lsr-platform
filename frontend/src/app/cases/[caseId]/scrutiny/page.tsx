@@ -1,5 +1,6 @@
 "use client";
 
+import { isBankMatter, partyLabel, recipient } from "@/lib/matters";
 import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -328,7 +329,7 @@ function CaseScrutinyContent() {
           currentStep={4}
           caseId={caseId}
           nextAction={{
-            label: "Proceed to Step 5: Bank Requisitions",
+            label: isBankMatter(currentCase) ? "Proceed to Step 5: Bank Requisitions" : "Proceed to Step 5: Requisitions to the Client",
             href: `/cases/${caseId}/queries`,
           }}
         />
@@ -351,7 +352,7 @@ function CaseScrutinyContent() {
                 <span className="text-[#E3E9F2]">|</span>
                 <span className="text-xs font-bold text-[#172B4D]">{currentCase.borrowerName}</span>
                 <span className="text-[#E3E9F2]">|</span>
-                <span className="text-xs text-[#66758A] font-medium">{currentCase.bankName}</span>
+                <span className="text-xs text-[#66758A] font-medium">{partyLabel(currentCase)}</span>
               </div>
               <h1 className="text-2xl font-extrabold tracking-tight text-[#16325C] mt-1">
                 AI Scrutiny Workspace &amp; Evidence Grounding
@@ -381,7 +382,7 @@ function CaseScrutinyContent() {
               href={`/cases/${caseId}/queries`}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2457C5] hover:bg-[#1B449E] text-white text-xs font-bold shadow-md shadow-[#2457C5]/20 transition-all"
             >
-              <span>Manage Bank Queries</span>
+              <span>{isBankMatter(currentCase) ? "Manage Bank Queries" : "Manage Queries"}</span>
               <IconArrowRight className="w-4 h-4" />
             </Link>
           </div>
@@ -392,7 +393,7 @@ function CaseScrutinyContent() {
           <div className="flex items-center gap-2.5">
             <IconShield className="w-4 h-4 text-[#2457C5] flex-shrink-0" />
             <span>
-              <strong>Grounded Advocate Scrutiny Mode:</strong> Every AI discrepancy flag links to the exact deed page coordinates. Review each item to Accept, Dismiss, or Rephrase into a Bank Requisition.
+              <strong>Grounded Advocate Scrutiny Mode:</strong> Every AI discrepancy flag links to the exact deed page coordinates. Review each item to Accept, Dismiss, or Rephrase into a requisition to {recipient(currentCase)}.
             </span>
           </div>
           <span className="text-[11px] font-mono text-[#2457C5] font-bold whitespace-nowrap self-start sm:self-auto">
@@ -457,7 +458,7 @@ function CaseScrutinyContent() {
                   <div className="font-extrabold text-[#16325C] text-xs">Scrutiny summary — {pendingFlags.length} flag(s) to decide</div>
                   {toRequest.length > 0 && (
                     <div>
-                      <div className="font-bold text-[#C03945] mb-1">To request from the bank ({toRequest.length})</div>
+                      <div className="font-bold text-[#C03945] mb-1">To request from {recipient(currentCase)} ({toRequest.length})</div>
                       <ul className="space-y-0.5 list-disc pl-4">
                         {toRequest.map((f) => (
                           <li key={f.id}>
@@ -480,7 +481,7 @@ function CaseScrutinyContent() {
                     </div>
                   )}
                   <p className="text-[10px] text-[#66758A]">
-                    Accepting a flag drafts its bank query on the Queries page. Nothing goes to the bank until you approve the wording.
+                    Accepting a flag drafts its query on the Queries page. Nothing goes to {recipient(currentCase)} until you approve the wording.
                   </p>
                 </div>
               )}
@@ -651,7 +652,7 @@ function CaseScrutinyContent() {
                           className="px-3 py-1 rounded-lg text-xs font-bold text-[#2457C5] hover:bg-[#EEF4FF] border border-[#2457C5]/30 inline-flex items-center gap-1 transition-all cursor-pointer"
                         >
                           <IconPlus className="w-3.5 h-3.5" />
-                          <span>Draft Bank Query</span>
+                          <span>{isBankMatter(currentCase) ? "Draft Bank Query" : "Draft Query"}</span>
                         </button>
                       </div>
 

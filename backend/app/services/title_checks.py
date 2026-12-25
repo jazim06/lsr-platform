@@ -1,6 +1,6 @@
 """
 Title checks on the text of the documents (P1-18). Deterministic code checks that run on every
-scrutiny, with or without the AI, and draft the bank query for each gap they find.
+scrutiny, with or without the AI, and draft the query (to the bank or the client) for each gap they find.
 
 Built from the first real file the advocate shared (a Chennai UDS sale deed executed through a
 power agent): the points a scrutinising advocate raises that can be found mechanically.
@@ -248,7 +248,7 @@ def check_flat_documents(docs, survey: Optional[str]) -> List[Dict[str, Any]]:
         "Flat Purchase (Undivided Share of Land) — Flat Documents Not Furnished",
         "Missing Mandatory Document", "warning",
         (f"{d['file_name']} conveys an undivided share of land (page {page}), so this is a flat. Besides the land "
-         f"title, the bank must show the flat: {'; '.join(missing)}; and a statement of the undivided share allotted "
+         f"title, the file must also show the flat: {'; '.join(missing)}; and a statement of the undivided share allotted "
          "to each flat, to confirm the shares sold do not exceed the land. The EC should cover the whole plot and "
          "list every undivided share sold out of it."),
         d, page, _snippet(text, m.start(), m.end()),

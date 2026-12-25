@@ -1,6 +1,12 @@
 from typing import List, Optional, Dict, Any, Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from datetime import datetime
+
+from app.core.matters import BANK, CLIENT_ROLES, MATTER_TYPES
+
+MatterType = Literal["bank", "individual", "corporate"]
+ClientRole = Literal["Prospective Purchaser", "Owner / Vendor", "Developer / Builder", "Other"]
+assert set(MatterType.__args__) == set(MATTER_TYPES) and set(ClientRole.__args__) == set(CLIENT_ROLES)
 
 
 # ------------------------------------------------------------------------------
@@ -14,22 +20,45 @@ class BoundariesSchema(BaseModel):
 
 
 class CaseCreate(BaseModel):
+    # P1-23: bank matters need the bank; individual and corporate clients need their role instead.
+    matterType: MatterType = BANK
+    clientRole: Optional[ClientRole] = None
+    # The borrower (bank matter) or the client (individual / corporate matter).
     borrowerName: str
     coBorrowerName: Optional[str] = None
-    bankName: str
-    branch: str
-    loanAmount: str
+    bankName: str = ""
+    branch: str = ""
+    loanAmount: str = ""
     loanType: str = "Housing Loan / Mortgage Scrutiny"
     propertyType: str = "Residential Plot"
     propertyAddress: str
-    surveyNumber: str
+    # Optional for non-bank matters: the advocate may read it from the documents (Check Values).
+    surveyNumber: str = ""
     khataNumber: Optional[str] = None
     boundaries: BoundariesSchema = Field(default_factory=BoundariesSchema)
     caseNumber: Optional[str] = None
 
+    @model_validator(mode="after")
+    def _parties_for_matter_type(self):
+        if not self.borrowerName.strip():
+            raise ValueError("Enter the borrower's or client's name.")
+        if not self.propertyAddress.strip():
+            raise ValueError("Enter the property address.")
+        if self.matterType == BANK:
+            if not self.bankName.strip():
+                raise ValueError("A bank case needs the bank's name.")
+            self.clientRole = None
+        else:
+            if not self.clientRole:
+                raise ValueError("Choose the client's role (purchaser, owner, developer or other).")
+            # A non-bank matter has no bank or loan: nothing bank-related is stored for it.
+            self.bankName = self.branch = self.loanAmount = self.loanType = ""
+        return self
+
 
 class CaseUpdate(BaseModel):
     status: Optional[str] = None
+    clientRole: Optional[ClientRole] = None
     borrowerName: Optional[str] = None
     coBorrowerName: Optional[str] = None
     bankName: Optional[str] = None
@@ -46,6 +75,8 @@ class CaseUpdate(BaseModel):
 class CaseSummary(BaseModel):
     id: str
     caseNumber: str
+    matterType: MatterType = BANK
+    clientRole: Optional[str] = None
     borrowerName: str
     coBorrowerName: Optional[str] = None
     bankName: str

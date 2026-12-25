@@ -96,7 +96,7 @@ export function TopHeader({ onMobileMenuToggle }: TopHeaderProps) {
     } else if (pathSegments[0] === "scrutiny") {
       crumbs.push({ label: "AI Scrutiny", href: "/scrutiny" });
     } else if (pathSegments[0] === "queries") {
-      crumbs.push({ label: "Bank Queries", href: "/queries" });
+      crumbs.push({ label: "Queries", href: "/queries" });
     } else if (pathSegments[0] === "reports") {
       crumbs.push({ label: "Reports", href: "/reports" });
     } else if (pathSegments[0] === "activity") {

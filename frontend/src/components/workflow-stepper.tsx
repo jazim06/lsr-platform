@@ -55,7 +55,7 @@ export function WorkflowStepper({ currentStep, caseId, nextAction }: WorkflowSte
     {
       number: 5,
       id: "review-findings",
-      title: "Bank Queries",
+      title: "Queries",
       shortDesc: "Requisitions & flags",
       href: `/cases/${caseId}/queries`,
     },

@@ -1,5 +1,6 @@
 "use client";
 
+import { partyLabel } from "@/lib/matters";
 import React, { useState, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
@@ -260,7 +261,7 @@ function CasesListContent() {
                         <td className="py-3.5 px-4">
                           <div className="space-y-0.5">
                             <span className="font-semibold text-[#172B4D] block">
-                              {c.bankName}
+                              {partyLabel(c)}
                             </span>
                             <span className="text-[11px] font-bold text-[#16805D]">
                               {c.loanAmount}
@@ -352,7 +353,7 @@ function CasesListContent() {
                     </div>
 
                     <div className="text-xs text-[#66758A] space-y-0.5 bg-[#F7F9FC] p-2.5 rounded-xl">
-                      <div><strong className="text-[#172B4D]">{c.bankName}</strong> ({c.branch})</div>
+                      <div><strong className="text-[#172B4D]">{partyLabel(c)}</strong>{c.branch ? ` (${c.branch})` : ""}</div>
                       <div className="truncate">Sy. No. {c.surveyNumber} &bull; {c.propertyType}</div>
                       <div className="font-bold text-[#16805D]">{c.loanAmount}</div>
                     </div>

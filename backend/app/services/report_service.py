@@ -22,6 +22,8 @@ from reportlab.platypus import (
     HRFlowable,
 )
 
+from app.core.matters import BANK, is_bank, matter_label, report_title
+
 OPINION_PENDING = "Opinion Pending"
 
 # One fixed wording per outcome the advocate can select (ADR-0001, source 2).
@@ -52,10 +54,55 @@ NOT_WRITTEN = "[Not yet written by the advocate]"
 NONE_RECORDED = "[None recorded by the advocate]"
 
 
-def opinion_conclusion(outcome: Optional[str], bank_name: Optional[str]) -> str:
+# Individual and corporate clients (P1-23): the same outcomes the advocate chooses from, worded for a
+# client instead of a bank. "{purchase}" is filled only when the client is a prospective purchaser;
+# for an owner, developer or other client the opinion stops at the title.
+_CLIENT_OPINION_CONCLUSIONS: Dict[str, str] = {
+    "Clear and Marketable Title": (
+        "I am of the opinion that the title to the Schedule Property is clear and marketable{purchase_ok}."
+    ),
+    "Clear with Pre-Disbursement Conditions": (
+        "Subject to strict compliance with the conditions stated in this report, I am of the opinion that the "
+        "title to the Schedule Property is clear and marketable{purchase_ok}."
+    ),
+    "Defective Title - Unfit for Mortgage": (
+        "For the reasons stated in this report, I am of the opinion that the title to the Schedule Property is "
+        "defective{purchase_not_ok}."
+    ),
+    "Awaiting Critical Query Resolution": (
+        "My opinion on the title to the Schedule Property is withheld until the documents and clarifications "
+        "requested from {client} are furnished. This report is not a title clearance."
+    ),
+    OPINION_PENDING: "No legal opinion has been recorded yet. This draft is not a title opinion.",
+}
+
+# How each stored outcome is shown for a non-bank matter. The stored value does not change.
+_CLIENT_OUTCOME_LABELS: Dict[str, str] = {
+    "Clear with Pre-Disbursement Conditions": "Clear Subject to Conditions",
+    "Defective Title - Unfit for Mortgage": "Defective Title",
+}
+
+
+def outcome_label(outcome: Optional[str], matter_type: Optional[str] = BANK) -> str:
+    outcome = outcome or OPINION_PENDING
+    return outcome if is_bank(matter_type) else _CLIENT_OUTCOME_LABELS.get(outcome, outcome)
+
+
+def opinion_conclusion(outcome: Optional[str], bank_name: Optional[str], matter_type: Optional[str] = BANK,
+                       client_name: Optional[str] = None, client_role: Optional[str] = None) -> str:
     """Returns the fixed conclusion wording for the selected outcome. Unknown outcomes are treated as pending."""
-    template = _OPINION_CONCLUSIONS.get(outcome or "", _OPINION_CONCLUSIONS[OPINION_PENDING])
-    return template.format(bank=(bank_name or "").strip() or "the Bank")
+    if is_bank(matter_type):
+        template = _OPINION_CONCLUSIONS.get(outcome or "", _OPINION_CONCLUSIONS[OPINION_PENDING])
+        return template.format(bank=(bank_name or "").strip() or "the Bank")
+    template = _CLIENT_OPINION_CONCLUSIONS.get(outcome or "", _CLIENT_OPINION_CONCLUSIONS[OPINION_PENDING])
+    client = (client_name or "").strip() or "the client"
+    purchaser = client_role == "Prospective Purchaser"
+    return template.format(
+        client=client,
+        purchase_ok=f", and that {client} may purchase the Schedule Property" if purchaser else "",
+        purchase_not_ok=(f", and I advise {client} not to purchase the Schedule Property until the defects "
+                         "stated in this report are cured") if purchaser else "",
+    )
 
 
 # Fonts (P1-08). Helvetica has no Tamil glyphs, so Tamil names, addresses and advocate text printed
@@ -191,9 +238,12 @@ class ReportService:
             chamber_address=report_data.get("chamberAddress") or "",
         )
 
-        elements.append(Paragraph("LEGAL SCRUTINY REPORT (TITLE OPINION)", st["title"]))
+        matter_type = case_data.get("matter_type") or BANK
+        bank_matter = is_bank(matter_type)
+        elements.append(Paragraph(report_title(matter_type), st["title"]))
         if not report_data.get("isSigned"):
-            elements.append(Paragraph("DRAFT — not approved by the advocate. Not for submission to the bank.",
+            recipient = "the bank" if bank_matter else "the client"
+            elements.append(Paragraph(f"DRAFT — not approved by the advocate. Not for submission to {recipient}.",
                                       st["subtitle"]))
         elements.append(Spacer(1, 8))
 
@@ -201,14 +251,27 @@ class ReportService:
         if case_data.get("co_borrower_name"):
             borrower = f"{borrower} & {case_data.get('co_borrower_name')}"
         outcome = report_data.get("opinionOutcome") or OPINION_PENDING
+        if bank_matter:
+            party_rows = [
+                [Paragraph("Borrower:", st["label"]), Paragraph(_p(borrower), st["body"]),
+                 Paragraph("Bank:", st["label"]),
+                 Paragraph(_p(f"{case_data.get('bank_name') or ''} - {case_data.get('branch') or ''}"), st["body"])],
+                [Paragraph("Loan Amount:", st["label"]), Paragraph(_p(case_data.get("loan_amount")), st["body"]),
+                 Paragraph("Opinion:", st["label"]), Paragraph(f"<b>{_p(outcome)}</b>", st["body"])],
+            ]
+        else:
+            party_rows = [
+                [Paragraph("Client:", st["label"]), Paragraph(_p(borrower), st["body"]),
+                 Paragraph("Case type:", st["label"]), Paragraph(_p(matter_label(matter_type)), st["body"])],
+                [Paragraph("Client role:", st["label"]),
+                 Paragraph(_p(case_data.get("client_role") or NOT_ENTERED), st["body"]),
+                 Paragraph("Opinion:", st["label"]),
+                 Paragraph(f"<b>{_p(outcome_label(outcome, matter_type))}</b>", st["body"])],
+            ]
         meta_data = [
             [Paragraph("Report Ref:", st["label"]), Paragraph(_p(report_data.get("reportRefNumber")), st["body"]),
              Paragraph("Date:", st["label"]), Paragraph(_p(str(report_data.get("reportDate") or "")), st["body"])],
-            [Paragraph("Borrower:", st["label"]), Paragraph(_p(borrower), st["body"]),
-             Paragraph("Bank:", st["label"]),
-             Paragraph(_p(f"{case_data.get('bank_name') or ''} - {case_data.get('branch') or ''}"), st["body"])],
-            [Paragraph("Loan Amount:", st["label"]), Paragraph(_p(case_data.get("loan_amount")), st["body"]),
-             Paragraph("Opinion:", st["label"]), Paragraph(f"<b>{_p(outcome)}</b>", st["body"])],
+            *party_rows,
         ]
         meta_table = Table(meta_data, colWidths=[75, 185, 60, 195])
         meta_table.setStyle(TableStyle([
@@ -225,7 +288,7 @@ class ReportService:
         elements.append(Paragraph("1. SCHEDULE PROPERTY PARTICULARS", st["h1"]))
         elements.append(Paragraph(
             f"<b>Address:</b> {_p(case_data.get('property_address'))}<br/>"
-            f"<b>Survey No.:</b> {_p(case_data.get('survey_number'))} | "
+            f"<b>Survey No.:</b> {_p(case_data.get('survey_number') or NOT_ENTERED)} | "
             f"<b>Patta No.:</b> {_p(case_data.get('khata_number') or NOT_ENTERED)}<br/>"
             # Blank boundaries print as "Not entered", never as an invented value (R-46).
             f"<b>Boundaries:</b> North: {_p(case_data.get('boundary_north') or NOT_ENTERED)} | "
@@ -270,10 +333,12 @@ class ReportService:
         elements.append(Paragraph("<b>Revenue records:</b>", st["body"]))
         ReportService._section_text(elements, st, report_data.get("revenueRecordsNotes"))
 
-        elements.append(Paragraph("5. PRE-DISBURSEMENT CONDITIONS", st["h1"]))
+        elements.append(Paragraph("5. PRE-DISBURSEMENT CONDITIONS" if bank_matter
+                                  else "5. CONDITIONS BEFORE THE TRANSACTION", st["h1"]))
         ReportService._section_list(elements, st, report_data.get("preDisbursementConditions"))
 
-        elements.append(Paragraph("6. POST-DISBURSEMENT CONDITIONS", st["h1"]))
+        elements.append(Paragraph("6. POST-DISBURSEMENT CONDITIONS" if bank_matter
+                                  else "6. CONDITIONS AFTER THE TRANSACTION", st["h1"]))
         ReportService._section_list(elements, st, report_data.get("postDisbursementConditions"))
 
         elements.append(Paragraph("7. GENERAL OBSERVATIONS", st["h1"]))
@@ -281,7 +346,9 @@ class ReportService:
 
         # 8. Opinion — the fixed wording for the outcome the advocate selected.
         elements.append(Paragraph("8. LEGAL OPINION", st["h1"]))
-        elements.append(Paragraph(_p(opinion_conclusion(outcome, case_data.get("bank_name"))), st["body"]))
+        elements.append(Paragraph(_p(opinion_conclusion(
+            outcome, case_data.get("bank_name"), matter_type,
+            client_name=borrower, client_role=case_data.get("client_role"))), st["body"]))
         elements.append(Spacer(1, 18))
 
         ReportService._signature_block(elements, st, report_data, advocate_name)
@@ -338,20 +405,26 @@ class ReportService:
         place = (letter_data.get("place") or "").strip()
         elements.append(Paragraph(f"Place: {_p(place)}<br/>Date: {today}" if place else f"Date: {today}", st["body"]))
         elements.append(Spacer(1, 8))
-        elements.append(Paragraph(
-            f"To<br/>The Branch Manager<br/>{_p(case_data.get('bank_name'))}<br/>{_p(case_data.get('branch'))}",
-            st["body"],
-        ))
-        elements.append(Spacer(1, 10))
+        bank_matter = is_bank(case_data.get("matter_type"))
         borrower = case_data.get("borrower_name") or ""
         if case_data.get("co_borrower_name"):
             borrower = f"{borrower} & {case_data.get('co_borrower_name')}"
-        elements.append(Paragraph(
-            f"<b>Sub:</b> Legal scrutiny of title documents — requirements — Borrower: {_p(borrower)} — "
-            f"Property: {_p(case_data.get('property_address'))}, Survey No. {_p(case_data.get('survey_number'))} "
-            f"— Our ref: {_p(case_data.get('case_number'))}",
-            st["body"],
-        ))
+        survey = (case_data.get("survey_number") or "").strip()
+        property_ref = f"Property: {_p(case_data.get('property_address'))}" + (f", Survey No. {_p(survey)}" if survey else "")
+        if bank_matter:
+            elements.append(Paragraph(
+                f"To<br/>The Branch Manager<br/>{_p(case_data.get('bank_name'))}<br/>{_p(case_data.get('branch'))}",
+                st["body"],
+            ))
+            subject = (f"<b>Sub:</b> Legal scrutiny of title documents — requirements — Borrower: {_p(borrower)} — "
+                       f"{property_ref} — Our ref: {_p(case_data.get('case_number'))}")
+        else:
+            # Individual / corporate client (P1-23): the letter goes to the client, not a bank.
+            elements.append(Paragraph(f"To<br/>{_p(borrower)}", st["body"]))
+            subject = (f"<b>Sub:</b> Verification of title documents — documents and clarifications required — "
+                       f"{property_ref} — Our ref: {_p(case_data.get('case_number'))}")
+        elements.append(Spacer(1, 10))
+        elements.append(Paragraph(subject, st["body"]))
         elements.append(Spacer(1, 10))
         elements.append(Paragraph("Sir / Madam,", st["body"]))
         elements.append(Spacer(1, 6))
@@ -370,7 +443,8 @@ class ReportService:
         elements.append(Spacer(1, 6))
         elements.append(Paragraph(
             "Kindly obtain the above from the borrower and forward the same to us to enable us to complete "
-            "the scrutiny.", st["body"]))
+            "the scrutiny." if bank_matter else
+            "Kindly furnish the above to enable us to complete the verification of title.", st["body"]))
         elements.append(Spacer(1, 22))
         elements.append(Paragraph("Yours faithfully,", st["body"]))
         elements.append(Spacer(1, 22))

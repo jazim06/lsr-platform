@@ -5,6 +5,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased] — Phase 1: Tamil Nadu and real data (in progress)
 
 ### Added
+- **Case Type** at intake (stored as `matter_type`): **Bank / Financial Institution**, **Individual Client** or **Corporate Client**. Client matters need only the client's name, role (purchaser, owner, developer, other) and the property; no bank, branch or loan. They get a Title Verification Report (`TVR/…`), a letter addressed to the client, and pages that say "the client" instead of "the bank". Bank matters, and the AI prompt for them, are unchanged. The client opinion wording needs the advocate's approval before first use. (P1-23)
 - The AI provider is a setting: `AI_PROVIDER=gemini` (API key), `vertex` (Gemini on Vertex AI, default region Mumbai), or `openai_compatible` (NVIDIA's API catalog, Ollama, vLLM...), with one retry and fallback policy. Findings from a non-Gemini model are labelled `other_ai`. Production refuses an unknown provider and NVIDIA's free trial endpoint. (P1-21, ADR-0005)
 - Scrutiny evaluation: 4 fictional case files with answer keys and `python -m eval.scrutiny_eval`, which scores rules only, Gemini, Vertex AI, Nemotron and other open models on the same cases. (P1-22)
 - OCR evaluation harness `backend/eval/` with 15 public TN sample documents (kept outside the repo), 5 answer keys, and a sample downloader. Baseline: RapidOCR reads 0% of Tamil terms; Tesseract `tam+eng` reads 65%. (P1-02)
@@ -42,6 +43,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 - The EC rule reads Tamil search periods ("<date> (முதல்) <date> வரை"), including OCR-garbled ones. (P1-05, R-37)
 
 ### Developer setup
+- **Before deploying P1-23:** apply `supabase/migrations/20261226_phase1_matter_type.sql`. Local SQLite: `ALTER TABLE cases ADD COLUMN matter_type VARCHAR(20) NOT NULL DEFAULT 'bank'; ALTER TABLE cases ADD COLUMN client_role VARCHAR(50);` or delete `backend/lsr_local.db`.
 - **Before deploying:** apply `supabase/migrations/20261107_phase1_ocr_provenance.sql`, `20261107_phase1_profile_place.sql`, `20261113_phase1_scan_quality.sql`, `20261113_phase1_extracted_values.sql`, `20261113_phase1_ocr_words.sql` and `20261129_phase1_ai_provider.sql`; `pip install -r requirements.txt` adds `uharfbuzz`. Local SQLite: add the two `document_pages` columns or delete `backend/lsr_local.db`.
 - Run `python -m app.tools.fetch_tessdata` once (the Docker image does it at build). New settings: `TESSDATA_DIR`, `OCR_TESSERACT_LANGS`, `OCR_CLOUD_ENGINE`, `OCR_CLOUD_TIMEOUT_SECONDS`.
 - `.dockerignore` files keep secrets, local data and `node_modules` out of images. (R-41)

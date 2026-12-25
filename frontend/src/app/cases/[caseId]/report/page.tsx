@@ -1,5 +1,6 @@
 "use client";
 
+import { isBankMatter, outcomeLabel, partyLabel, recipient } from "@/lib/matters";
 import React, { useState, Suspense } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -124,7 +125,7 @@ function CaseReportContent() {
 
   const handleDownload = async () => {
     setDownloading(true);
-    const res = await downloadAuthenticatedFile(reportPdfPath(caseId), `LSR_${currentCase.caseNumber}.pdf`);
+    const res = await downloadAuthenticatedFile(reportPdfPath(caseId), `${isBankMatter(currentCase) ? "LSR" : "Title_Report"}_${currentCase.caseNumber}.pdf`);
     setDownloading(false);
     if (!res.success) {
       addToast("Download Failed", res.error || "The report PDF could not be downloaded.", "warning");
@@ -175,10 +176,11 @@ function CaseReportContent() {
                 <span className="text-[#E3E9F2]">|</span>
                 <span className="text-xs font-bold text-[#172B4D]">{currentCase.borrowerName}</span>
                 <span className="text-[#E3E9F2]">|</span>
-                <span className="text-xs text-[#66758A] font-medium">{currentCase.bankName}</span>
+                <span className="text-xs text-[#66758A] font-medium">{partyLabel(currentCase)}</span>
               </div>
               <h1 className="text-2xl font-extrabold tracking-tight text-[#16325C] mt-1">
-                {report.isSigned ? "Legal Scrutiny Report (LSR)" : "Draft Legal Scrutiny Report (LSR)"}
+                {(report.isSigned ? "" : "Draft ") +
+                  (isBankMatter(currentCase) ? "Legal Scrutiny Report (LSR)" : "Title Verification Report")}
               </h1>
             </div>
           </div>
@@ -216,7 +218,7 @@ function CaseReportContent() {
               <button
                 onClick={handleSignOff}
                 disabled={!canSign}
-                title={canSign ? "Approve this report for issue to the bank" : `Before approving: ${signBlockers.join(" and ")}`}
+                title={canSign ? `Approve this report for issue to ${recipient(currentCase)}` : `Before approving: ${signBlockers.join(" and ")}`}
                 className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#16805D] hover:bg-[#126b4d] text-white text-xs font-bold shadow-md shadow-[#16805D]/20 transition-all cursor-pointer disabled:bg-[#9DB3A8] disabled:shadow-none disabled:cursor-not-allowed"
               >
                 <IconCheckCircle className="w-4 h-4" />
@@ -267,7 +269,7 @@ function CaseReportContent() {
             caseId={caseId}
             currentStep={6}
             nextAction={{
-              label: "Print / Export LSR",
+              label: isBankMatter(currentCase) ? "Print / Export LSR" : "Print / Export Report",
               onClick: handlePrint,
             }}
           />
@@ -308,9 +310,9 @@ function CaseReportContent() {
                   className="w-full p-2.5 rounded-xl border border-[#E3E9F2] text-xs font-bold bg-white text-[#172B4D] focus:outline-none focus:ring-2 focus:ring-[#2457C5]/30 focus:border-[#2457C5]"
                 >
                   <option value="Opinion Pending">Opinion Pending (not yet decided)</option>
-                  <option value="Clear and Marketable Title">Clear and Marketable Title</option>
-                  <option value="Clear with Pre-Disbursement Conditions">Clear with Pre-Disbursement Conditions</option>
-                  <option value="Defective Title - Unfit for Mortgage">Defective Title - Unfit for Mortgage</option>
+                  {(["Clear and Marketable Title", "Clear with Pre-Disbursement Conditions", "Defective Title - Unfit for Mortgage"] as LegalOpinionOutcome[]).map((o) => (
+                    <option key={o} value={o}>{outcomeLabel(o, currentCase)}</option>
+                  ))}
                   <option value="Awaiting Critical Query Resolution">Awaiting Critical Query Resolution</option>
                 </select>
               </div>
@@ -380,23 +382,37 @@ function CaseReportContent() {
             </div>
           </div>
 
-          {/* Subject Addressed to Bank */}
-          <div className="text-xs space-y-1">
-            <p className="font-semibold text-[#66758A]">To,</p>
-            <p className="font-bold text-[#16325C]">The Branch Manager</p>
-            <p className="text-[#172B4D] font-medium">{currentCase.bankName}</p>
-            <p className="text-[#66758A]">{currentCase.branch}</p>
-            <p className="pt-2 text-xs font-semibold text-[#16325C] leading-relaxed">
-              <strong>SUBJECT:</strong> Title Search and Legal Scrutiny Report (LSR) for proposed credit facility of{" "}
-              <strong className="text-[#2457C5]">{currentCase.loanAmount}</strong> favoring <strong>{currentCase.borrowerName}</strong>
-              {currentCase.coBorrowerName ? ` & ${currentCase.coBorrowerName}` : ""}.
-            </p>
-          </div>
+          {/* Addressee: the bank for a bank matter, the client otherwise (P1-23) */}
+          {isBankMatter(currentCase) ? (
+            <div className="text-xs space-y-1">
+              <p className="font-semibold text-[#66758A]">To,</p>
+              <p className="font-bold text-[#16325C]">The Branch Manager</p>
+              <p className="text-[#172B4D] font-medium">{currentCase.bankName}</p>
+              <p className="text-[#66758A]">{currentCase.branch}</p>
+              <p className="pt-2 text-xs font-semibold text-[#16325C] leading-relaxed">
+                <strong>SUBJECT:</strong> Title Search and Legal Scrutiny Report (LSR) for proposed credit facility of{" "}
+                <strong className="text-[#2457C5]">{currentCase.loanAmount}</strong> favoring <strong>{currentCase.borrowerName}</strong>
+                {currentCase.coBorrowerName ? ` & ${currentCase.coBorrowerName}` : ""}.
+              </p>
+            </div>
+          ) : (
+            <div className="text-xs space-y-1">
+              <p className="font-semibold text-[#66758A]">To,</p>
+              <p className="font-bold text-[#16325C]">
+                {currentCase.borrowerName}
+                {currentCase.coBorrowerName ? ` & ${currentCase.coBorrowerName}` : ""}
+              </p>
+              {currentCase.clientRole && <p className="text-[#66758A]">{currentCase.clientRole}</p>}
+              <p className="pt-2 text-xs font-semibold text-[#16325C] leading-relaxed">
+                <strong>SUBJECT:</strong> Verification of title to the Schedule Property and legal opinion.
+              </p>
+            </div>
+          )}
 
           {/* Legal Opinion Outcome Highlight Box */}
           <div className={`p-4 rounded-xl border-2 text-center space-y-1 ${getOutcomeBadgeStyle(report.opinionOutcome)}`}>
             <span className="text-[10px] uppercase font-bold tracking-widest block">Legal Opinion</span>
-            <h3 className="text-base font-extrabold tracking-wide uppercase">{report.opinionOutcome}</h3>
+            <h3 className="text-base font-extrabold tracking-wide uppercase">{outcomeLabel(report.opinionOutcome, currentCase)}</h3>
           </div>
 
           {/* Section 1: Property Description & Schedule */}
@@ -492,7 +508,7 @@ function CaseReportContent() {
           {/* Section 4: Pre-Disbursement Requisitions / Conditions */}
           <div className="space-y-3 text-xs">
             <h4 className="font-bold uppercase tracking-wider text-[#C03945] border-b border-[#E3E9F2] pb-1.5">
-              4. Pre-Disbursement Conditions
+              {isBankMatter(currentCase) ? "4. Pre-Disbursement Conditions" : "4. Conditions Before the Transaction"}
             </h4>
             {report.preDisbursementConditions.length === 0 ? (
               <p className="italic text-[#66758A]">{NONE_RECORDED}</p>
@@ -511,7 +527,7 @@ function CaseReportContent() {
           {/* Section 5: Post-Disbursement Conditions */}
           <div className="space-y-3 text-xs">
             <h4 className="font-bold uppercase tracking-wider text-[#16325C] border-b border-[#E3E9F2] pb-1.5">
-              5. Post-Disbursement Conditions
+              {isBankMatter(currentCase) ? "5. Post-Disbursement Conditions" : "5. Conditions After the Transaction"}
             </h4>
             {report.postDisbursementConditions.length === 0 ? (
               <p className="italic text-[#66758A]">{NONE_RECORDED}</p>

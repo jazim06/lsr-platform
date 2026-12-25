@@ -31,6 +31,7 @@ from app.api.v1.queries import serialize_query
 from app.api.v1.reports import serialize_report
 from app.core.security import get_current_user_stub, AuthenticatedUser
 from app.services.storage_service import storage_service
+from app.core.matters import is_bank, normalise_matter_type, report_ref_prefix
 
 router = APIRouter(tags=["Cases"])
 
@@ -75,6 +76,8 @@ def serialize_case(c: CaseModel, db: Session, counts_cache: Optional[Dict[str, A
     return CaseSummary(
         id=c.id,
         caseNumber=c.case_number,
+        matterType=normalise_matter_type(c.matter_type),
+        clientRole=c.client_role,
         borrowerName=c.borrower_name,
         coBorrowerName=c.co_borrower_name,
         bankName=c.bank_name,
@@ -222,6 +225,8 @@ def create_case(
     new_case = CaseModel(
         case_number=case_num,
         lawyer_id=lawyer_id,
+        matter_type=payload.matterType,
+        client_role=payload.clientRole,
         borrower_name=payload.borrowerName.strip(),
         co_borrower_name=payload.coBorrowerName.strip() if payload.coBorrowerName else None,
         bank_name=payload.bankName.strip(),
@@ -251,7 +256,12 @@ def create_case(
     now = datetime.now(timezone.utc)
     draft_report = LSRReportModel(
         case_id=new_case.id,
-        report_ref_number=f"LSR/{payload.bankName[:4].upper()}/{now.year}/{new_case.id[:6].upper()}",
+        # Bank matters: LSR/<bank>/<year>/<id>. Individual and corporate matters: TVR/<year>/<id> (P1-23).
+        report_ref_number=(
+            f"LSR/{payload.bankName[:4].upper()}/{now.year}/{new_case.id[:6].upper()}"
+            if is_bank(payload.matterType)
+            else f"{report_ref_prefix(payload.matterType)}/{now.year}/{new_case.id[:6].upper()}"
+        ),
         report_date=now.strftime("%Y-%m-%d"),
         opinion_outcome="Opinion Pending",
         chain_of_title_narrative=None,
@@ -333,14 +343,22 @@ def update_case(
         c.borrower_name = payload.borrowerName.strip()
     if payload.coBorrowerName is not None:
         c.co_borrower_name = payload.coBorrowerName.strip() or None
-    if payload.bankName is not None:
-        c.bank_name = payload.bankName.strip()
-    if payload.branch is not None:
-        c.branch = payload.branch.strip()
-    if payload.loanAmount is not None:
-        c.loan_amount = payload.loanAmount.strip()
-    if payload.loanType is not None:
-        c.loan_type = payload.loanType.strip()
+    # Bank, branch and loan belong to bank matters only; the client's role to the others (P1-23).
+    # The matter type itself is fixed at intake, because the report number is built from it.
+    if is_bank(c.matter_type):
+        if payload.bankName is not None:
+            if not payload.bankName.strip():
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                    detail="A bank case needs the bank's name.")
+            c.bank_name = payload.bankName.strip()
+        if payload.branch is not None:
+            c.branch = payload.branch.strip()
+        if payload.loanAmount is not None:
+            c.loan_amount = payload.loanAmount.strip()
+        if payload.loanType is not None:
+            c.loan_type = payload.loanType.strip()
+    elif payload.clientRole is not None:
+        c.client_role = payload.clientRole
 
     # Update associated property details if provided
     prop = c.property

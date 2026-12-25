@@ -1,5 +1,6 @@
 "use client";
 
+import { isBankMatter, partyLabel } from "@/lib/matters";
 import React, { useState, Suspense } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -101,11 +102,22 @@ function CaseDetailContent() {
               )}
             </h1>
             <p className="text-xs text-[#66758A] flex items-center gap-2">
-              <span className="font-semibold text-[#172B4D]">{currentCase.bankName}</span>
-              <span>&bull;</span>
-              <span>{currentCase.branch}</span>
-              <span>&bull;</span>
-              <span className="font-bold text-[#16805D]">{currentCase.loanAmount}</span>
+              <span className="font-semibold text-[#172B4D]">{partyLabel(currentCase)}</span>
+              {isBankMatter(currentCase) ? (
+                <>
+                  <span>&bull;</span>
+                  <span>{currentCase.branch}</span>
+                  <span>&bull;</span>
+                  <span className="font-bold text-[#16805D]">{currentCase.loanAmount}</span>
+                </>
+              ) : (
+                currentCase.clientRole && (
+                  <>
+                    <span>&bull;</span>
+                    <span>{currentCase.clientRole}</span>
+                  </>
+                )
+              )}
             </p>
           </div>
 
@@ -176,7 +188,7 @@ function CaseDetailContent() {
             className="pb-3 px-2 flex items-center gap-1.5 border-b-2 border-transparent text-[#66758A] hover:text-[#2457C5] transition-colors whitespace-nowrap"
           >
             <IconShield className="w-4 h-4" />
-            <span>4. Bank Queries ({queries.length})</span>
+            <span>4. {isBankMatter(currentCase) ? "Bank Queries" : "Queries to the Client"} ({queries.length})</span>
           </Link>
           <Link
             href={`/cases/${currentCase.id}/report`}
@@ -244,7 +256,7 @@ function CaseDetailContent() {
                     3
                   </div>
                   <div>
-                    <span className="font-bold text-[#172B4D] block text-xs">Bank Queries</span>
+                    <span className="font-bold text-[#172B4D] block text-xs">{isBankMatter(currentCase) ? "Bank Queries" : "Queries to the Client"}</span>
                     <span className="text-[11px] text-[#66758A]">{queries.length} drafted</span>
                   </div>
                 </div>

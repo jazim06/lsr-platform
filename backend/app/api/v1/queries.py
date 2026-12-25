@@ -7,6 +7,7 @@ from app.db.session import get_db
 from app.db.models import CaseModel, CaseQueryModel, ScrutinyFindingModel
 from app.schemas.schemas import QueryResponse, QueryCreate, QueryUpdate
 from app.services.report_service import report_service
+from app.core.matters import is_bank
 from app.core.security import get_current_user_stub, AuthenticatedUser
 
 router = APIRouter(tags=["Queries"])
@@ -254,6 +255,7 @@ def download_query_letter(
         "place": (lawyer.place or "") if lawyer else "",
     }
     case_data = {
+        "matter_type": case.matter_type,
         "case_number": case.case_number,
         "borrower_name": case.borrower_name,
         "co_borrower_name": case.co_borrower_name,
@@ -271,7 +273,8 @@ def download_query_letter(
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="Bank_Queries_{clean_case_num}.pdf"'},
+        headers={"Content-Disposition": (
+            f'attachment; filename="{"Bank_Queries" if is_bank(case.matter_type) else "Requirements"}_{clean_case_num}.pdf"')},
     )
 
 

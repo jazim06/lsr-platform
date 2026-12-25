@@ -15,6 +15,11 @@ export type PropertyType =
 export interface Case {
   id: string;
   caseNumber: string;
+  /** P1-23: bank, individual or corporate (lib/matters.ts). Fixed at intake. */
+  matterType: "bank" | "individual" | "corporate";
+  /** Individual / corporate matters only: Prospective Purchaser, Owner / Vendor, Developer / Builder, Other. */
+  clientRole?: string | null;
+  /** The borrower (bank matter) or the client (individual / corporate matter). */
   borrowerName: string;
   coBorrowerName?: string;
   bankName: string;

@@ -1,5 +1,6 @@
 "use client";
 
+import { isBankMatter, partyLabel, queryStatusLabel, recipient } from "@/lib/matters";
 import React, { useState, Suspense } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -93,11 +94,14 @@ function CaseQueriesContent() {
       addToast("Nothing to Copy", "Approve at least one query first. Draft queries are never included.", "warning");
       return;
     }
-    const formatted = `LEGAL SCRUTINY — REQUIREMENTS
+    const bankMatter = isBankMatter(currentCase);
+    const partyLine = bankMatter
+      ? `Bank: ${currentCase.bankName} - ${currentCase.branch}\nBorrower: ${currentCase.borrowerName}`
+      : `Client: ${currentCase.borrowerName}${currentCase.clientRole ? ` (${currentCase.clientRole})` : ""}`;
+    const formatted = `${bankMatter ? "LEGAL SCRUTINY" : "TITLE VERIFICATION"} — REQUIREMENTS
 Our ref: ${currentCase.caseNumber}
-Bank: ${currentCase.bankName} - ${currentCase.branch}
-Borrower: ${currentCase.borrowerName}
-Property: ${currentCase.propertyAddress}, Survey No. ${currentCase.surveyNumber}
+${partyLine}
+Property: ${currentCase.propertyAddress}${currentCase.surveyNumber ? `, Survey No. ${currentCase.surveyNumber}` : ""}
 
 On scrutiny of the documents furnished, the following documents / clarifications are required:
 
@@ -118,10 +122,10 @@ Dated: ${new Date().toLocaleDateString("en-IN")}`;
   const handleDownloadLetter = async () => {
     if (!currentCase) return;
     setDownloadingLetter(true);
-    const res = await downloadAuthenticatedFile(queryLetterPdfPath(caseId), `Bank_Queries_${currentCase.caseNumber}.pdf`);
+    const res = await downloadAuthenticatedFile(queryLetterPdfPath(caseId), `${isBankMatter(currentCase) ? "Bank_Queries" : "Requirements"}_${currentCase.caseNumber}.pdf`);
     setDownloadingLetter(false);
     if (!res.success) {
-      addToast("Letter Not Generated", res.error || "The bank letter could not be generated.", "warning");
+      addToast("Letter Not Generated", res.error || "The letter could not be generated.", "warning");
     }
   };
 
@@ -182,10 +186,10 @@ Dated: ${new Date().toLocaleDateString("en-IN")}`;
                 <span className="text-[#E3E9F2]">|</span>
                 <span className="text-xs font-bold text-[#172B4D]">{currentCase.borrowerName}</span>
                 <span className="text-[#E3E9F2]">|</span>
-                <span className="text-xs text-[#66758A] font-medium">{currentCase.bankName}</span>
+                <span className="text-xs text-[#66758A] font-medium">{partyLabel(currentCase)}</span>
               </div>
               <h1 className="text-2xl font-extrabold tracking-tight text-[#16325C] mt-1">
-                Bank Legal Queries &amp; Requisitions
+                {isBankMatter(currentCase) ? "Bank Legal Queries & Requisitions" : "Queries & Documents Required from the Client"}
               </h1>
             </div>
           </div>
@@ -204,11 +208,11 @@ Dated: ${new Date().toLocaleDateString("en-IN")}`;
             <button
               onClick={handleDownloadLetter}
               disabled={letterQueries.length === 0 || downloadingLetter}
-              title={letterQueries.length === 0 ? "Approve a query first" : "Download the letter to the bank (approved queries only)"}
+              title={letterQueries.length === 0 ? "Approve a query first" : `Download the letter to ${recipient(currentCase)} (approved queries only)`}
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#E3E9F2] text-[#172B4D] hover:bg-[#F7F9FC] text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <IconDownload className="w-4 h-4 text-[#16805D]" />
-              <span>{downloadingLetter ? "Preparing…" : "Bank Letter (PDF)"}</span>
+              <span>{downloadingLetter ? "Preparing…" : isBankMatter(currentCase) ? "Bank Letter (PDF)" : "Client Letter (PDF)"}</span>
             </button>
 
             <button
@@ -223,7 +227,7 @@ Dated: ${new Date().toLocaleDateString("en-IN")}`;
               href={`/cases/${caseId}/report`}
               className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#2457C5] hover:bg-[#1B449E] text-white text-xs font-bold shadow-md shadow-[#2457C5]/20 transition-all"
             >
-              <span>Compile Draft LSR</span>
+              <span>{isBankMatter(currentCase) ? "Compile Draft LSR" : "Compile Draft Report"}</span>
               <IconArrowRight className="w-4 h-4" />
             </Link>
           </div>
@@ -244,12 +248,12 @@ Dated: ${new Date().toLocaleDateString("en-IN")}`;
           <div className="flex items-center gap-2.5">
             <IconShield className="w-4 h-4 text-[#2457C5] flex-shrink-0" />
             <span>
-              <strong>Queries to the bank:</strong> new queries are drafts. Only queries you approve appear in the copied
-              text and the bank letter, with the exact wording you approved.
+              <strong>Queries to {recipient(currentCase)}:</strong> new queries are drafts. Only queries you approve appear in the copied
+              text and the letter, with the exact wording you approved.
             </span>
           </div>
           <span className="text-[11px] font-mono text-[#2457C5] font-bold whitespace-nowrap self-start sm:self-auto">
-            {letterQueries.length} of {queries.length} approved for the bank
+            {letterQueries.length} of {queries.length} approved for {recipient(currentCase)}
           </span>
         </div>
 
@@ -260,7 +264,7 @@ Dated: ${new Date().toLocaleDateString("en-IN")}`;
               <div className="w-12 h-12 rounded-2xl bg-[#16805D]/10 text-[#16805D] flex items-center justify-center mx-auto">
                 <IconCheckCircle className="w-6 h-6" />
               </div>
-              <h3 className="text-sm font-bold text-[#172B4D]">No Open Bank Requisitions</h3>
+              <h3 className="text-sm font-bold text-[#172B4D]">No Open Requisitions</h3>
               <p className="text-xs text-[#66758A] max-w-sm mx-auto">
                 No requisitions have been drafted yet. Convert discrepancy flags in the AI Scrutiny workspace or add a custom requisition.
               </p>
@@ -296,7 +300,7 @@ Dated: ${new Date().toLocaleDateString("en-IN")}`;
 
                   <div className="flex items-center gap-2">
                     <span className={`px-2.5 py-0.5 rounded-full text-[10px] uppercase tracking-wide border ${statusBadgeStyle(q.status)}`}>
-                      {q.status}
+                      {queryStatusLabel(q.status, currentCase)}
                     </span>
 
                     {/* Status Changer Select */}
@@ -308,7 +312,7 @@ Dated: ${new Date().toLocaleDateString("en-IN")}`;
                       <option value="Draft" disabled={!isEditable(q)}>Draft</option>
                       <option value="Approved" disabled={!isEditable(q)}>Approved</option>
                       <option value="Sent to Bank" disabled={q.status !== "Approved" && q.status !== "Sent to Bank"}>
-                        Sent to Bank
+                        {queryStatusLabel("Sent to Bank", currentCase)}
                       </option>
                       <option value="Resolved">Resolved</option>
                       <option value="Waived">Waived</option>
@@ -377,7 +381,7 @@ Dated: ${new Date().toLocaleDateString("en-IN")}`;
                 {q.responseNotes && (
                   <div className="p-3 rounded-xl bg-[#16805D]/10 border border-[#16805D]/20 text-[11px] text-[#16805D] space-y-0.5">
                     <strong className="block text-[10px] font-bold text-[#16805D] uppercase tracking-wider">
-                      Bank Response / Vendor Compliance:
+                      {isBankMatter(currentCase) ? "Bank Response / Vendor Compliance:" : "Client Response:"}
                     </strong>
                     <p className="text-[#172B4D]">{q.responseNotes}</p>
                   </div>
@@ -392,7 +396,7 @@ Dated: ${new Date().toLocaleDateString("en-IN")}`;
           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
             <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-[#E3E9F2]">
               <div className="flex items-center justify-between border-b border-[#E3E9F2] pb-3">
-                <h3 className="font-bold text-base text-[#16325C]">Draft Bank Requisition</h3>
+                <h3 className="font-bold text-base text-[#16325C]">{isBankMatter(currentCase) ? "Draft Bank Requisition" : "Draft Requisition to the Client"}</h3>
                 <button
                   onClick={() => setShowNewModal(false)}
                   className="p-1.5 rounded-lg hover:bg-[#F7F9FC] text-[#66758A] transition-colors"
@@ -424,7 +428,7 @@ Dated: ${new Date().toLocaleDateString("en-IN")}`;
                       onChange={(e) => setSelectedFindingId(e.target.value)}
                       className="w-full p-2.5 rounded-xl border border-[#E3E9F2] bg-white text-[#172B4D]"
                     >
-                      <option value="">No specific flag (General Bank Requisition)</option>
+                      <option value="">No specific flag (General Requisition)</option>
                       {findings.map((f) => (
                         <option key={f.id} value={f.id}>
                           [{f.severity.toUpperCase()}] {f.title}
@@ -439,7 +443,7 @@ Dated: ${new Date().toLocaleDateString("en-IN")}`;
                   <textarea
                     rows={4}
                     required
-                    placeholder="Enter formal instructions for the bank manager or borrower..."
+                    placeholder={isBankMatter(currentCase) ? "Enter formal instructions for the bank manager or borrower..." : "Enter the document or clarification required from the client..."}
                     value={newDraftText}
                     onChange={(e) => setNewDraftText(e.target.value)}
                     className="w-full p-2.5 rounded-xl border border-[#E3E9F2] focus:outline-none focus:ring-2 focus:ring-[#2457C5]/30 focus:border-[#2457C5] leading-relaxed"
